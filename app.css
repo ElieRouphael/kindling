@@ -86,6 +86,7 @@ time{color:var(--sub);font-size:15px;display:flex;align-items:center;gap:9px}
 .p5{background-image:url(art/plate5.webp)}
 .p6{background-image:url(art/plate6.webp)}
 .p7{background-image:url(art/plate7.webp)}
+.p8{background-image:url(art/plate8.webp)}
 .col0{--x:0%}.col1{--x:33.333333%}.col2{--x:66.666667%}.col3{--x:100%}
 .row0{--y:0%}.row1{--y:33.333333%}.row2{--y:66.666667%}.row3{--y:100%}
 .source-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;pointer-events:auto;font-weight:650;color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent)}

@@ -18,6 +18,7 @@ const dark = ()=>document.documentElement.dataset.mode==='dark'
 const button = (action,glyph,label,classes='',withText=false,extra='')=>
   `<button class="${classes}" data-do="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${extra}>${glyph?icon(glyph):''}${withText?escape(label):''}</button>`
 const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
+const deckId = d=>d.archiveId ?? d.date
 const visible = d=>Date.parse(d.publishAt)<=Date.now()
 function art(figure) {
   // The first eleven prints use custom layouts. Later sheets are 4 by 4.
@@ -43,8 +44,10 @@ function toast(text) {
 }
 function streak() {
   let total=0
-  for (const [i,d] of index.entries()) {
-    if (finished.has(d.date)) total++
+  // Completing either edition counts once for its scheduled day.
+  const readDates=new Set(index.filter(d=>finished.has(deckId(d))).map(d=>d.date))
+  for (const [i,d] of index.filter(d=>!d.archiveId).entries()) {
+    if (readDates.has(d.date)) total++
     else if (i!==0 || d.date!==today()) break
   }
   return total
@@ -119,31 +122,31 @@ async function sync(force=false) {
 }
 function library() {
   const saved=view()==='favourites'
-  const list=index.filter(d=>(saved?favourites.has(d.date):true) && (!filter || filter===d.type))
+  const list=index.filter(d=>(saved?favourites.has(deckId(d)):true) && (!filter || filter===d.type))
   main.innerHTML=`<div class="page-head"><h1>${saved?'Favourites':'Archive'}</h1>
     <label class="filter"><select aria-label="Filter by type"><option value="">All types</option>
     ${Object.keys(categories).map(t=>`<option ${t===filter?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label></div>
     ${list.length?`<div class="shelf">${list.map(d=>`<article class="entry ${categories[d.type][0]}">
-      <a href="#read/${d.date}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
-      <h2>${escape(d.title)}</h2><small>${escape(d.category)}${finished.has(d.date)?' · Read':''}</small></div></a>
-      ${heart(d)}</article>`).join('')}</div>`:
+      <a href="#read/${deckId(d)}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
+      <h2>${escape(d.title)}</h2><small>${escape(d.category)}${d.archiveId?' · Earlier edition':''}${finished.has(deckId(d))?' · Read':''}</small></div></a>
+      ${heart(deckId(d))}</article>`).join('')}</div>`:
     `<div class="empty">${icon(saved?'heart':'archive',34)}<h2>${filter?'No decks of this type':saved?'No favourites yet':'No decks yet'}</h2>
       <p>${filter?'Try a different filter.':saved?'Tap the heart on any deck to save it on this phone.':'New decks arrive on Monday, Wednesday, Friday and Sunday.'}</p>
       ${filter?button('clear','','Show all types','secondary',true) : ''}</div>`}
   `
   $('select').onchange=e=>{filter=e.target.value;library()}
 }
-function heart(d) {
-  const saved=favourites.has(d.date)
+function heart(id) {
+  const saved=favourites.has(id)
   return button('heart','heart',saved?'Remove from favourites':'Add to favourites','heart circle',false,
-    `aria-pressed="${saved}" data-date="${d.date}"`)
+    `aria-pressed="${saved}" data-id="${id}"`)
 }
 function drawCard(direction='') {
   if (!deck || !visible(deck)) return
   const d=deck, card=d.cards[pos], length=d.cards.length
   const end=pos===length-1
-  if (end && !finished.has(d.date)) {
-    finished.add(d.date)
+  if (end && !finished.has(deckId(d))) {
+    finished.add(deckId(d))
     save('finished',finished)
     header()
   }
@@ -156,7 +159,7 @@ function drawCard(direction='') {
     <section class="reader ${categories[d.type][0]}">
       <article class="card ${card.role}" aria-label="Card ${pos+1} of ${length}">
         <div class="progress" aria-hidden="true">${d.cards.map((_,i)=>`<span class="${i<=pos?'filled':''}"></span>`).join('')}</div>
-        ${heart(d)}
+        ${heart(deckId(d))}
         <div class="sheet ${direction}" aria-live="polite" aria-atomic="true">
           <div class="copy">
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
@@ -214,18 +217,18 @@ async function route() {
     return library()
   }
   const requested=view()==='read'?location.hash.split('/')[1]:null
-  const entry=requested?index.find(d=>d.date===requested):index[0]
+  const entry=requested?index.find(d=>deckId(d)===requested):index.find(d=>!d.archiveId)
   if (!entry) {
     main.innerHTML=`<div class="empty"><h1>This deck isn’t available yet</h1><p>Check for new decks or choose an earlier one.</p>
       ${button('refresh','refresh','Check for decks','primary',true)}${button('archive','archive','Archive','secondary',true)}</div>`
     return
   }
-  const name=entry.date
-  if (deck?.date!==name) main.innerHTML='<p class="loading">Opening deck…</p>'
+  const name=deckId(entry)
+  if (!deck || deckId(deck)!==name) main.innerHTML='<p class="loading">Opening deck…</p>'
   try {
     const next=await device.read(name)
     if (serial!==routeSerial) return
-    if (next.date!==name || next.publishAt!==entry.publishAt || !visible(next)) throw Error()
+    if (deckId(next)!==name || next.date!==entry.date || next.publishAt!==entry.publishAt || !visible(next)) throw Error()
     pos=latestRead===name?pos:0
     if (pos>=next.cards.length) pos=0
     latestRead=name
@@ -280,12 +283,12 @@ document.addEventListener('click',async e=>{
       case 'report': await share('Kindling — '+deck.title+' ('+deck.date+')\nI spotted an issue on card '+(pos+1)+'. ', 'Report this deck'); break
       case 'clear': filter='';library();break
       case 'heart': {
-        const date=target.dataset.date
-        if (favourites.has(date)) favourites.delete(date); else favourites.add(date)
+        const id=target.dataset.id
+        if (favourites.has(id)) favourites.delete(id); else favourites.add(id)
         save('favourites',favourites)
         if (view()==='favourites') library()
-        else target.outerHTML=heart({date})
-        toast(favourites.has(date)?'Saved to favourites':'Removed from favourites')
+        else target.outerHTML=heart(id)
+        toast(favourites.has(id)?'Saved to favourites':'Removed from favourites')
         break
       }
     }
