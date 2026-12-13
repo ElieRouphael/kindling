@@ -1,8 +1,9 @@
-const version = 'kindling-shell-1'
+const version = 'kindling-shell-3'
 const root = self.registration.scope
 const assets = ['./','index.html','app.css','theme.js','app.js','device.js','icons.js','app.webmanifest',
   'fonts/newsreader.woff2','fonts/dm-sans.woff2','icons/mark.svg','icons/192.png','icons/512.png',
-  'icons/mask.png','art/01.webp','art/prints.webp'].map(p=>new URL(p,root).href)
+  'icons/mask.png','art/01.webp','art/prints.webp','art/10.webp',
+  ...Array.from({length:7},(_,i)=>'art/plate'+(i+1)+'.webp')].map(p=>new URL(p,root).href)
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const shell = await caches.open(version)
   await shell.addAll(assets.map(url=>new Request(url,{cache:'reload'})))

@@ -19,7 +19,17 @@ const button = (action,glyph,label,classes='',withText=false,extra='')=>
   `<button class="${classes}" data-do="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${extra}>${glyph?icon(glyph):''}${withText?escape(label):''}</button>`
 const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
 const visible = d=>Date.parse(d.publishAt)<=Date.now()
-const art = d=>`<div aria-hidden="true" class="art a${Number(d.art)}"></div>`
+function art(figure) {
+  // The first eleven prints use custom layouts. Later sheets are 4 by 4.
+  const id=Number(figure)
+  let classes='a'+id
+  if (id===0 || id===10) classes+=' full'
+  if (id>=11) {
+    const tile=id-11
+    classes=`plate p${1+Math.floor(tile/16)} col${tile%4} row${Math.floor(tile/4)%4}`
+  }
+  return `<div aria-hidden="true" class="art ${classes}"></div>`
+}
 const typeLabel = d=>`<span class="type">${icon(categories[d.type][1],17)}${escape(d.type)}</span>`
 let phoneId, all=[], index=[], deck, pos=0, favourites, finished, filter='', loaded=false, loading
 let toastTimer, timer, routeSerial=0, latestRead='', originView='archive'
@@ -114,7 +124,7 @@ function library() {
     <label class="filter"><select aria-label="Filter by type"><option value="">All types</option>
     ${Object.keys(categories).map(t=>`<option ${t===filter?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label></div>
     ${list.length?`<div class="shelf">${list.map(d=>`<article class="entry ${categories[d.type][0]}">
-      <a href="#read/${d.date}">${art(d)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
+      <a href="#read/${d.date}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
       <h2>${escape(d.title)}</h2><small>${escape(d.category)}${finished.has(d.date)?' · Read':''}</small></div></a>
       ${heart(d)}</article>`).join('')}</div>`:
     `<div class="empty">${icon(saved?'heart':'archive',34)}<h2>${filter?'No decks of this type':saved?'No favourites yet':'No decks yet'}</h2>
@@ -144,15 +154,16 @@ function drawCard(direction='') {
     `<h1>${d.date===today()?'Today’s deck':'Latest deck'}</h1>`}
     <time datetime="${d.date}">${icon('calendar',17)}${format(d.date,true)}</time></div>
     <section class="reader ${categories[d.type][0]}">
-      <article class="card ${card.role} ${d.art===0?'polar':''}" aria-label="Card ${pos+1} of ${length}">
+      <article class="card ${card.role}" aria-label="Card ${pos+1} of ${length}">
         <div class="progress" aria-hidden="true">${d.cards.map((_,i)=>`<span class="${i<=pos?'filled':''}"></span>`).join('')}</div>
         ${heart(d)}
         <div class="sheet ${direction}" aria-live="polite" aria-atomic="true">
           <div class="copy">
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
-            <h2 class="${card.heading.length>38?'long':''}">${escape(card.heading)}</h2>
+            <h2 class="${card.heading.length>34?'long':''}">${escape(card.heading)}</h2>
             <p>${escape(card.text)}</p>
-          </div>${art(d)}
+            ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
+          </div>${art(card.figure ?? d.art)}
         </div>
       </article>
       <div class="below">
@@ -170,7 +181,7 @@ function drawCard(direction='') {
 function gestures(card) {
   let start
   card.onpointerdown=e=>{
-    if (e.button===0 && e.isPrimary && !e.target.closest('button')) start=[e.clientX,e.clientY,e.pointerId]
+    if (e.button===0 && e.isPrimary && !e.target.closest('button,a')) start=[e.clientX,e.clientY,e.pointerId]
   }
   card.onpointercancel=()=>{start=null}
   card.onpointerup=e=>{

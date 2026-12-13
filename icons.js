@@ -8,6 +8,7 @@ const paths = {
   moon:'<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>',
   flag:'<path d="M5 22V4c6-5 9 4 16-1v11c-7 5-10-4-16 1"/>',
   next:'<path d="M4 12h16m-7-7 7 7-7 7"/>',
+  external:'<path d="M5 19 19 5M6 5h13v13"/>',
   back:'<path d="M20 12H4m7 7-7-7 7-7"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
   check:'<path d="m4 12 5 5L20 6"/>',
