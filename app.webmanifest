@@ -1,0 +1,16 @@
+{
+  "name":"Kindling",
+  "short_name":"Kindling",
+  "description":"One idea worth keeping, four times a week.",
+  "id":"./",
+  "scope":"./",
+  "start_url":"./",
+  "display":"standalone",
+  "theme_color":"#f9f7f2",
+  "background_color":"#f9f7f2",
+  "icons":[
+    {"src":"icons/192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icons/512.png","sizes":"512x512","type":"image/png"},
+    {"src":"icons/mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

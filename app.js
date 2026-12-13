@@ -1,0 +1,313 @@
+import {icon} from './icons.js'
+import * as device from './device.js'
+
+const $ = selector => document.querySelector(selector)
+const main = $('#main'), modal = $('dialog')
+const categories = {
+  Story:['story','book'], Concept:['concept','idea'], Portrait:['portrait','person'],
+  Experiment:['experiment','lab'], 'Myth vs reality':['myth','book'], Practice:['practice','practice']
+}
+const escape = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const today = ()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date())
+const format = (day,long=false)=>new Date(day+'T12:00Z').toLocaleDateString('en-GB',{
+  day:'numeric',month:long?'long':'short',...(long?{weekday:'long'}:{year:'numeric'}),timeZone:'Europe/Paris'
+})
+const stored = key=>JSON.parse(localStorage.getItem('kindling.'+key)||'[]')
+const save = (key,set)=>localStorage.setItem('kindling.'+key,JSON.stringify([...set]))
+const dark = ()=>document.documentElement.dataset.mode==='dark'
+const button = (action,glyph,label,classes='',withText=false,extra='')=>
+  `<button class="${classes}" data-do="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${extra}>${glyph?icon(glyph):''}${withText?escape(label):''}</button>`
+const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
+const visible = d=>Date.parse(d.publishAt)<=Date.now()
+const art = d=>`<div aria-hidden="true" class="art a${Number(d.art)}"></div>`
+const typeLabel = d=>`<span class="type">${icon(categories[d.type][1],17)}${escape(d.type)}</span>`
+let phoneId, all=[], index=[], deck, pos=0, favourites, finished, filter='', loaded=false, loading
+let toastTimer, timer, routeSerial=0, latestRead='', originView='archive'
+function toast(text) {
+  clearTimeout(toastTimer)
+  const notice = $('#message')
+  if (modal.open) modal.append(notice)
+  else document.body.append(notice)
+  notice.textContent=text
+  toastTimer=setTimeout(()=>$('#message').textContent='',3600)
+}
+function streak() {
+  let total=0
+  for (const [i,d] of index.entries()) {
+    if (finished.has(d.date)) total++
+    else if (i!==0 || d.date!==today()) break
+  }
+  return total
+}
+function header() {
+  const count=streak()
+  const current=view()==='read'?originView:view()
+  $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['favourites','heart','Favourites']].map(
+    ([page,glyph,label])=>`<a href="#${page}" ${current===page?'aria-current="page"':''}>${icon(glyph)}${label}</a>`).join('')
+  $('#tools').innerHTML=`<button id="streak" data-do="streak" aria-label="${count} deck streak">${icon('fire',21)}<b>${count}</b><span>deck streak</span></button>
+    <i></i>${button('mode',dark()?'sun':'moon','Use '+(dark()?'light':'dark')+' mode','tool')}
+    ${button('settings','settings','Settings','tool')}`
+  $('meta[name=theme-color]').content=dark()?'#161c24':'#faf9f5'
+}
+function dialog(title,body) {
+  if (modal.querySelector('#message')) document.body.append($('#message'))
+  modal.innerHTML=`<div class="dialog-top"><h2 id="modal-heading">${title}</h2>${button('close','close','Close','tool')}</div>`+body
+  if (!modal.open) modal.showModal()
+}
+function setupBody(push) {
+  return `<p>This phone keeps its own reading key. Only share its registration privately with the owner of Kindling.</p>
+    <div class="row"><div><strong>Morning notifications</strong><small>08:00 Paris time on deck days</small></div>
+    ${button('push','bell',push?'Turn off':'Turn on','secondary',true,device.pushSupport()?'':'disabled')}</div>
+    ${device.pushSupport()?'<small>After a change, send your updated registration.</small>':'<small>Notifications need a configured push key and a supported browser.</small>'}
+    <div class="actions">${button('share','share','Share registration','primary',true)}${button('copy','copy','Copy registration','secondary',true)}</div>
+    <small>Key fingerprint · ${phoneId.match(/.{4}/g).join(' ')}</small>`
+}
+async function settings() {
+  const push=await device.subscription()
+  dialog('This phone',setupBody(push)+`<hr><div class="row"><strong>Offline library</strong>${button('refresh','refresh','Check for decks','secondary',true)}</div>
+  <small>Once opened, decks are available offline. Clearing browser data also removes the reading key, favourites and streak.</small>`)
+}
+async function locked() {
+  const push=await device.subscription()
+  main.innerHTML=`<section class="pairing"><div class="a3 art"></div><div><h1>Unlock Kindling</h1>
+    ${setupBody(push)}<hr>${button('refresh','refresh','Check for access','secondary',true)}</div></section>`
+}
+function errorScreen(message) {
+  main.innerHTML=`<section class="empty">${icon('lock',32)}<h1>Can’t open Kindling</h1><p>${message}</p>${button('retry','refresh','Try again','primary',true)}</section>`
+}
+function refreshDates() {
+  index=all.filter(visible).reverse()
+  clearTimeout(timer)
+  const next=all.find(d=>!visible(d))
+  if (next) timer=setTimeout(()=>sync(),Math.max(100,Math.min(86400000,Date.parse(next.publishAt)-Date.now()+30)))
+}
+async function sync(force=false) {
+  if (loading) return loading
+  loading=(async()=>{
+    try {
+      const was=JSON.stringify(all), old=index[0]?.date
+      const result=await device.read('index')
+      if (!Array.isArray(result)) throw Error('bad index')
+      all=result
+      refreshDates()
+      const change=was!==JSON.stringify(all) || old!==index[0]?.date
+      const keep=loaded && !force && !change
+      loaded=true
+      if (!keep) await route()
+      else header()
+      if (force) toast(navigator.onLine?'Library checked':'Showing saved decks offline')
+    } catch (e) {
+      if (e.message==='unpaired' || e.message==='missing') {
+        loaded=false
+        await locked()
+        if (force) toast('This phone is still waiting for access.')
+      } else if (!loaded) errorScreen('Check your connection. The first visit needs internet access and an approved key.')
+      else if (force) toast('Couldn’t refresh. Your saved decks are still available.')
+    }
+  })().finally(()=>{loading=null})
+  return loading
+}
+function library() {
+  const saved=view()==='favourites'
+  const list=index.filter(d=>(saved?favourites.has(d.date):true) && (!filter || filter===d.type))
+  main.innerHTML=`<div class="page-head"><h1>${saved?'Favourites':'Archive'}</h1>
+    <label class="filter"><select aria-label="Filter by type"><option value="">All types</option>
+    ${Object.keys(categories).map(t=>`<option ${t===filter?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label></div>
+    ${list.length?`<div class="shelf">${list.map(d=>`<article class="entry ${categories[d.type][0]}">
+      <a href="#read/${d.date}">${art(d)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
+      <h2>${escape(d.title)}</h2><small>${escape(d.category)}${finished.has(d.date)?' · Read':''}</small></div></a>
+      ${heart(d)}</article>`).join('')}</div>`:
+    `<div class="empty">${icon(saved?'heart':'archive',34)}<h2>${filter?'No decks of this type':saved?'No favourites yet':'No decks yet'}</h2>
+      <p>${filter?'Try a different filter.':saved?'Tap the heart on any deck to save it on this phone.':'New decks arrive on Monday, Wednesday, Friday and Sunday.'}</p>
+      ${filter?button('clear','','Show all types','secondary',true) : ''}</div>`}
+  `
+  $('select').onchange=e=>{filter=e.target.value;library()}
+}
+function heart(d) {
+  const saved=favourites.has(d.date)
+  return button('heart','heart',saved?'Remove from favourites':'Add to favourites','heart circle',false,
+    `aria-pressed="${saved}" data-date="${d.date}"`)
+}
+function drawCard(direction='') {
+  if (!deck || !visible(deck)) return
+  const d=deck, card=d.cards[pos], length=d.cards.length
+  const end=pos===length-1
+  if (end && !finished.has(d.date)) {
+    finished.add(d.date)
+    save('finished',finished)
+    header()
+  }
+  const cue=card.role==='source'?'Source':card.role==='takeaway'?'Try this':d.category
+  const isRead=view()==='read'
+  main.innerHTML=`<div class="page-head">
+    ${isRead?`<a class="return" href="#${originView}">${icon('back')} ${originView==='favourites'?'Favourites':'Archive'}</a>`:
+    `<h1>${d.date===today()?'Today’s deck':'Latest deck'}</h1>`}
+    <time datetime="${d.date}">${icon('calendar',17)}${format(d.date,true)}</time></div>
+    <section class="reader ${categories[d.type][0]}">
+      <article class="card ${card.role} ${d.art===0?'polar':''}" aria-label="Card ${pos+1} of ${length}">
+        <div class="progress" aria-hidden="true">${d.cards.map((_,i)=>`<span class="${i<=pos?'filled':''}"></span>`).join('')}</div>
+        ${heart(d)}
+        <div class="sheet ${direction}" aria-live="polite" aria-atomic="true">
+          <div class="copy">
+            <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
+            <h2 class="${card.heading.length>38?'long':''}">${escape(card.heading)}</h2>
+            <p>${escape(card.text)}</p>
+          </div>${art(d)}
+        </div>
+      </article>
+      <div class="below">
+        <span class="hint">Tap or swipe to move</span>
+        <div class="controls">
+          ${button('previous','back','Previous card','circle prev',false,pos===0?'disabled':'')}
+          <span class="counter"><b>${pos+1}</b><i>/</i>${length}</span>
+          ${button('next',end?'check':'next',end?'Finish deck':'Next card','circle next')}
+        </div>
+        ${button('report','flag','Report this deck','report',true)}
+      </div>
+    </section>`
+  gestures($('.card'))
+}
+function gestures(card) {
+  let start
+  card.onpointerdown=e=>{
+    if (e.button===0 && e.isPrimary && !e.target.closest('button')) start=[e.clientX,e.clientY,e.pointerId]
+  }
+  card.onpointercancel=()=>{start=null}
+  card.onpointerup=e=>{
+    if (!start || e.pointerId!==start[2]) return
+    const [x,y]=start
+    start=null
+    if (Math.abs(e.clientY-y)>45) return
+    const dx=e.clientX-x
+    if (Math.abs(dx)>32) move(dx<0?1:-1)
+    else if (Math.abs(dx)<12) move(e.clientX-card.getBoundingClientRect().left>card.clientWidth*.44?1:-1)
+  }
+}
+function move(step) {
+  if (!deck || !$('.card') || modal.open) return
+  if (pos+step<0) return
+  if (pos+step>=deck.cards.length) {
+    dialog('Deck complete',`<p>You’ve finished <strong>${escape(deck.title)}</strong>. Your progress is saved on this phone.</p>
+      <div class="actions">${button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
+    return
+  }
+  pos+=step
+  drawCard(step>0?'forward':'backward')
+}
+async function route() {
+  if (!loaded) return
+  const serial=++routeSerial
+  header()
+  if (['archive','favourites'].includes(view())) {
+    originView=view()
+    return library()
+  }
+  const requested=view()==='read'?location.hash.split('/')[1]:null
+  const entry=requested?index.find(d=>d.date===requested):index[0]
+  if (!entry) {
+    main.innerHTML=`<div class="empty"><h1>This deck isn’t available yet</h1><p>Check for new decks or choose an earlier one.</p>
+      ${button('refresh','refresh','Check for decks','primary',true)}${button('archive','archive','Archive','secondary',true)}</div>`
+    return
+  }
+  const name=entry.date
+  if (deck?.date!==name) main.innerHTML='<p class="loading">Opening deck…</p>'
+  try {
+    const next=await device.read(name)
+    if (serial!==routeSerial) return
+    if (next.date!==name || next.publishAt!==entry.publishAt || !visible(next)) throw Error()
+    pos=latestRead===name?pos:0
+    if (pos>=next.cards.length) pos=0
+    latestRead=name
+    deck=next
+    drawCard()
+  } catch {
+    if (serial===routeSerial) main.innerHTML=`<div class="empty"><h2>Deck unavailable</h2><p>Connect to the internet to download this deck, then try again.</p>${button('refresh','refresh','Try again','primary',true)}${button('archive','archive','Archive','secondary',true)}</div>`
+  }
+}
+async function share(text,title,copy=false) {
+  if (!copy && navigator.share) {
+    try { await navigator.share({text,title}); return }
+    catch (e) { if (e.name==='AbortError') return }
+  }
+  if (copy && navigator.clipboard) {
+    try { await navigator.clipboard.writeText(text); toast('Registration copied'); return } catch {}
+  }
+  dialog(escape(title),`<p>Copy this message into your messaging app.</p><textarea aria-label="Message" readonly>${escape(text)}</textarea>`)
+  $('textarea').select()
+}
+
+document.addEventListener('click',async e=>{
+  const target=e.target.closest('[data-do]')
+  if (!target) return
+  const action=target.dataset.do
+  try {
+    switch(action) {
+      case 'mode':
+        document.documentElement.dataset.mode=dark()?'light':'dark'
+        localStorage.setItem('kindling.mode',document.documentElement.dataset.mode)
+        header(); break
+      case 'streak':
+        dialog('Your reading streak',`<p>You’re on a <strong>${streak()} deck streak</strong>. Reach the source card to finish a deck. Read consecutive releases to keep your streak going.</p>
+          <p>New decks arrive on Mondays, Wednesdays, Fridays and Sundays. Days between releases never break your streak.</p>`); break
+      case 'settings': await settings(); break
+      case 'close': modal.close(); break
+      case 'push':
+        target.disabled=true
+        try {
+          const enabled=await device.togglePush()
+          if (modal.open) await settings(); else await locked()
+          toast((enabled?'Enabled. ':'Disabled. ')+'Send your updated registration.')
+        } finally { target.disabled=false }
+        break
+      case 'share': case 'copy': await share(await device.registration(),'Kindling registration',action==='copy'); break
+      case 'refresh': modal.close(); await device.setupPush(); await sync(true); break
+      case 'retry': location.reload(); break
+      case 'next': move(1); break
+      case 'previous': move(-1); break
+      case 'again': modal.close();pos=0;drawCard();break
+      case 'archive': modal.close(); location.hash='archive'; break
+      case 'report': await share('Kindling — '+deck.title+' ('+deck.date+')\nI spotted an issue on card '+(pos+1)+'. ', 'Report this deck'); break
+      case 'clear': filter='';library();break
+      case 'heart': {
+        const date=target.dataset.date
+        if (favourites.has(date)) favourites.delete(date); else favourites.add(date)
+        save('favourites',favourites)
+        if (view()==='favourites') library()
+        else target.outerHTML=heart({date})
+        toast(favourites.has(date)?'Saved to favourites':'Removed from favourites')
+        break
+      }
+    }
+  } catch (error) { toast(action==='push'?error.message:'Couldn’t finish that action. Please retry.') }
+})
+modal.addEventListener('close',()=>{ if (modal.querySelector('#message')) document.body.append($('#message')) })
+modal.addEventListener('click',e=>{
+  if (e.target!==modal) return
+  const rect=modal.getBoundingClientRect()
+  if (e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom) modal.close()
+})
+document.addEventListener('keydown',e=>{
+  if (e.key==='ArrowRight') move(1)
+  if (e.key==='ArrowLeft') move(-1)
+})
+window.addEventListener('hashchange',()=>{ filter='';modal.close();route();scrollTo(0,0) })
+async function init() {
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline setup failed. Reload to retry.'))
+      navigator.serviceWorker.addEventListener('message',async event=>{
+        if (event.data?.open) { await sync(true);location.hash='read/'+event.data.open }
+      })
+    }
+    favourites=new Set(stored('favourites'))
+    finished=new Set(stored('finished'))
+    phoneId=await device.connect()
+    header()
+    await device.setupPush()
+    await sync()
+    window.addEventListener('online',()=>sync())
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync()})
+    setInterval(()=>{if (!document.hidden && navigator.onLine) sync()},300000)
+  } catch {errorScreen('Use Chrome over HTTPS with site storage enabled to keep your key on this phone.')}
+}
+init()
