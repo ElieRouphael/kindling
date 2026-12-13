@@ -97,8 +97,11 @@ time{color:var(--sub);font-size:15px;display:flex;align-items:center;gap:9px}
   mask-image:linear-gradient(to right,transparent,#0003 8%,#000 29%),linear-gradient(to top,#000 66%,transparent 95%);mask-composite:intersect;
   filter:brightness(1.09) saturate(.85)}
 .card:not(.hook) .full{width:45%;right:0}
-[data-mode=dark] .art{mix-blend-mode:screen;filter:invert() hue-rotate(170deg) saturate(.7)}
-[data-mode=dark] .art.a10{mix-blend-mode:normal;filter:brightness(.85) saturate(.85)}
+/* Tint the paper, keeping the original ink and shadows in both themes. */
+[data-mode=dark] .art{mix-blend-mode:normal;background-color:#ded6c6;background-blend-mode:multiply}
+[data-mode=dark] .art.full{background-color:#d9d9d9;filter:none}
+[data-mode=dark] .art:not(.full){border-radius:8%;mask-image:none}
+[data-mode=dark] .art.plate{clip-path:inset(1% round 8%)}
 .below{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;margin:28px 3px 0;color:var(--sub);font-size:14px;font-weight:500}
 .controls{gap:21px;justify-content:center}
 .counter{gap:10px;font-size:16px;font-variant-numeric:tabular-nums;justify-content:center;min-width:52px}
@@ -216,6 +219,10 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(min-width:761px){
+  /* Keep square prints between the favourite button and the bottom margin. */
+  .card{container-type:inline-size}
+  .card .sheet .art:not(.full){width:auto;height:min(31cqw,calc(100% - 140px));top:calc(50% + 36px)}
+  .card.hook .sheet .art:not(.full){height:min(37cqw,calc(100% - 140px))}
   .sheet:has(.full) .copy h2{max-width:90%}
   .card:not(.hook) .copy h2{max-width:88%}
   .card .full{width:50%}
