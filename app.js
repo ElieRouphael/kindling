@@ -11,8 +11,8 @@ const categories = {
 const rich = s=>escape(s).replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g,(_,block,inline)=>
   `<span class="tex${block?' display':''}" role="math">${block ?? inline}</span>`)
 let mathReady
-function typeset() {
-  const formulas=[...main.querySelectorAll('.tex:not(.done)')]
+function typeset(root=main) {
+  const formulas=[...root.querySelectorAll('.tex:not(.done)')]
   if (!formulas.length) return
   mathReady ??= new Promise((ok,fail)=>{
     const sheet=Object.assign(document.createElement('link'),{rel:'stylesheet',href:'math/katex.min.css'})
@@ -34,6 +34,48 @@ function typeset() {
       el.classList.add('done')
     }
   }).catch(()=>{ mathReady=null })
+}
+// Research figures arrive as a short list of marks. Each one is built as an SVG node, never parsed as markup.
+const SVG='http://www.w3.org/2000/svg'
+const tones=['ink','muted','accent','blue','green']
+function node(name,attrs,cls) {
+  const el=document.createElementNS(SVG,name)
+  for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v))
+  if (cls) el.setAttribute('class',cls)
+  return el
+}
+function drawFigures() {
+  for (const holder of main.querySelectorAll('.fig:not(.done)')) {
+    const fig=deck?.cards[pos]?.figure
+    holder.classList.add('done')
+    if (!fig || !Array.isArray(fig.marks)) continue
+    const num=v=>Number.isFinite(+v)?+v:0
+    const height=Math.min(220,Math.max(80,num(fig.height)))
+    const svg=node('svg',{viewBox:'0 0 320 '+height,role:'img','aria-label':String(fig.alt ?? '')})
+    for (const m of fig.marks.slice(0,80)) {
+      const p=Array.isArray(m.p)?m.p.map(num):[]
+      const stroke=m.c==='none'?'s-none':'s-'+(tones.includes(m.c)?m.c:'ink')
+      const fill=m.fill==='paper'?'f-paper':tones.includes(m.fill)?'f-'+m.fill+(m.soft?' soft':''):'f-none'
+      const look=stroke+' '+fill+' w'+String([1,1.5,2,3].includes(m.w)?m.w:1.5).replace('.','')+(m.dash?' dash':'')
+      if (m.t==='line') {
+        svg.append(node('line',{x1:p[0],y1:p[1],x2:p[2],y2:p[3]},look))
+        const length=Math.hypot(p[2]-p[0],p[3]-p[1])
+        if (m.arrow && length) {
+          const ux=(p[2]-p[0])/length, uy=(p[3]-p[1])/length, bx=p[2]-ux*8, by=p[3]-uy*8
+          svg.append(node('path',{d:`M${p[2]} ${p[3]}L${bx-uy*3.6} ${by+ux*3.6}L${bx+uy*3.6} ${by-ux*3.6}Z`},'head '+stroke))
+        }
+      }
+      else if (m.t==='rect') svg.append(node('rect',{x:p[0],y:p[1],width:Math.max(0,p[2]),height:Math.max(0,p[3]),rx:num(m.r)},look))
+      else if (m.t==='circle') svg.append(node('circle',{cx:p[0],cy:p[1],r:Math.max(0,p[2])},look))
+      else if (m.t==='path' && /^M[MLHVCQAZ0-9 .-]*$/.test(m.d)) svg.append(node('path',{d:m.d},look))
+      else if (m.t==='text') {
+        const label=node('text',{x:p[0],y:p[1]},`t-${tones.includes(m.c)?m.c:'ink'} ${['start','middle','end'].includes(m.a)?m.a:'start'} z${['s','m','l'].includes(m.size)?m.size:'m'}${m.i?' it':''}${m.b?' bd':''}`)
+        label.textContent=String(m.s ?? '')
+        svg.append(label)
+      }
+    }
+    holder.prepend(svg)
+  }
 }
 const escape = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const today = ()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date())
@@ -235,6 +277,7 @@ function drawCard(direction='') {
           <div class="copy">
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
             <h2 class="${card.heading.length>34?'long':''}">${paper?rich(card.heading):escape(card.heading)}</h2>
+            ${paper && card.figure?`<figure class="fig"><figcaption>${escape(card.figure.caption ?? '')}</figcaption></figure>`:''}
             <p>${paper?rich(card.text):escape(card.text)}</p>
             ${paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
             ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
@@ -248,11 +291,17 @@ function drawCard(direction='') {
           <span class="counter"><b>${pos+1}</b><i>/</i>${length}</span>
           ${button('next',end?'check':'next',end?'Finish deck':'Next card','circle next')}
         </div>
-        ${button('report','flag','Report this deck','report',true)}
+        <div class="links">${paper && d.terms?.length?button('terms','book','Key terms','report',true):''}${button('report','flag','Report this deck','report',true)}</div>
       </div>
     </section>`
   gestures($('.card'))
+  drawFigures()
   typeset()
+}
+// The paper's key terms, available from any card.
+function glossary() {
+  dialog('Key terms',`<dl class="terms">${deck.terms.map(t=>`<dt>${rich(t.term)}</dt><dd>${rich(t.text)}</dd>`).join('')}</dl>`)
+  typeset(modal)
 }
 function gestures(card) {
   let start
@@ -307,7 +356,13 @@ async function route() {
   try {
     const next=await device.read(name)
     if (serial!==routeSerial) return
-    if (entry.rid) Object.assign(next,{rid:entry.rid,trackName:entry.trackName})
+    if (entry.rid) {
+      Object.assign(next,{rid:entry.rid,trackName:entry.trackName})
+      // Each key term is also read once as a card, right after the opening question.
+      const terms=Array.isArray(next.terms)?next.terms.filter(t=>t && typeof t.term==='string' && typeof t.text==='string'):[]
+      next.terms=terms
+      next.cards=[next.cards[0],...terms.map(t=>({role:'body',section:'Definition',heading:t.term,text:t.text})),...next.cards.slice(1)]
+    }
     if (deckId(next)!==name || next.date!==entry.date || next.publishAt!==entry.publishAt || next.title!==entry.title || !visible(next)) throw Error()
     pos=latestRead===name?pos:0
     if (pos>=next.cards.length) pos=0
@@ -361,6 +416,7 @@ document.addEventListener('click',async e=>{
       case 'again': modal.close();pos=0;drawCard();break
       case 'archive': modal.close(); location.hash='archive'; break
       case 'papers': modal.close(); location.hash='research'; break
+      case 'terms': glossary(); break
       case 'report': await share('Kindling — '+deck.title+' ('+deck.date+')\nI spotted an issue on card '+(pos+1)+'. ', 'Report this deck'); break
       case 'clear': filter='';library();break
       case 'heart': {

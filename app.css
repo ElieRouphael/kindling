@@ -297,6 +297,29 @@ dialog #message:not(:empty){bottom:30px}
 .copy h2 .katex{font-size:.92em}
 .tex.display{display:block;margin:15px 0;padding:5px 0;text-align:center;overflow-x:auto;overflow-y:hidden;pointer-events:auto;touch-action:pan-x pan-y}
 .tex.display .katex-display{margin:0}
+/* Research figures: drawn from named tones so they follow the light and dark themes. */
+.links{justify-self:end;display:flex;align-items:center;gap:16px}
+.fig{margin:6px 0 16px;--f-green:#2f7a4d}
+[data-mode=dark] .fig{--f-green:#74c08a}
+.fig svg{display:block;width:100%;max-width:460px;height:auto;margin:0 auto;overflow:visible}
+.fig figcaption{margin-top:8px;font-size:13px;line-height:1.35;color:var(--sub);text-align:center}
+.fig :is(line,path,rect,circle){fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.fig .s-ink{stroke:var(--ink)}.fig .s-muted{stroke:var(--sub)}.fig .s-accent{stroke:var(--brand)}.fig .s-blue{stroke:var(--accent)}.fig .s-green{stroke:var(--f-green)}.fig .s-none{stroke:none}
+.fig .f-ink{fill:var(--ink)}.fig .f-muted{fill:var(--sub)}.fig .f-accent{fill:var(--brand)}.fig .f-blue{fill:var(--accent)}.fig .f-green{fill:var(--f-green)}.fig .f-paper{fill:var(--paper)}
+.fig .soft{fill-opacity:.16}
+.fig .w1{stroke-width:1}.fig .w15{stroke-width:1.5}.fig .w2{stroke-width:2}.fig .w3{stroke-width:3}
+.fig .dash{stroke-dasharray:5 4}
+.fig .head{stroke-width:1}
+.fig .head.s-ink{fill:var(--ink)}.fig .head.s-muted{fill:var(--sub)}.fig .head.s-accent{fill:var(--brand)}.fig .head.s-blue{fill:var(--accent)}.fig .head.s-green{fill:var(--f-green)}
+.fig text{font:500 11px/1 inherit;font-family:inherit;stroke:none}
+.fig .t-ink{fill:var(--ink)}.fig .t-muted{fill:var(--sub)}.fig .t-accent{fill:var(--brand)}.fig .t-blue{fill:var(--accent)}.fig .t-green{fill:var(--f-green)}
+.fig .middle{text-anchor:middle}.fig .end{text-anchor:end}
+.fig .zs{font-size:10.5px}.fig .zm{font-size:12px}.fig .zl{font-size:14px}
+.fig .it{font-style:italic;font-family:var(--serif)}.fig .it.zm{font-size:13.5px}.fig .bd{font-weight:700}
+.terms{margin:6px 0 0;max-height:min(62vh,560px);overflow-y:auto;overscroll-behavior:contain}
+.terms dt{font-family:var(--serif);font-size:21px;font-weight:600;line-height:1.2;margin-top:18px}
+.terms dt:first-child{margin-top:4px}
+.terms dd{margin:5px 0 0;color:var(--copy);line-height:1.5;font-size:16px}
 @media(max-width:950px){nav{gap:18px}}
 @media(max-width:760px){
   nav a{width:24%}
