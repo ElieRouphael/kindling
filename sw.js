@@ -1,4 +1,4 @@
-const version = 'kindling-shell-7'
+const version = 'kindling-shell-8'
 const root = self.registration.scope
 const assets = ['./','index.html','app.css','theme.js','app.js','device.js','icons.js','app.webmanifest',
   'fonts/newsreader.woff2','fonts/dm-sans.woff2','icons/mark.svg','icons/192.png','icons/512.png',
@@ -30,7 +30,7 @@ self.addEventListener('push',event=>{
   if (!data || !/^\d{4}-\d\d-\d\d$/.test(data.date) || !(Date.parse(data.publishAt)<=Date.now())) return
   const research = data.research===true
   event.waitUntil(self.registration.showNotification(data.title,{
-    body:research?'New research decks are ready.':'Today’s Kindling deck is ready.', icon:new URL('icons/192.png',root).href,
+    body:research?'New in-depth decks are ready.':'Today’s Kindling deck is ready.', icon:new URL('icons/192.png',root).href,
     tag:'kindling-'+(research?'research-':'')+data.date,data:{date:data.date,hash:research?'research':'read/'+data.date}
   }))
 })

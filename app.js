@@ -89,7 +89,7 @@ const button = (action,glyph,label,classes='',withText=false,extra='')=>
   `<button class="${classes}" data-do="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${extra}>${glyph?icon(glyph):''}${withText?escape(label):''}</button>`
 const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
 const deckId = d=>d.rid ?? d.archiveId ?? d.date
-const kind = d=>d.rid?['paper','paper']:categories[d.type]
+const kind = d=>d.rid?(d.section==='science'?['science','lab']:['paper','paper']):categories[d.type]
 const visible = d=>Date.parse(d.publishAt)<=Date.now()
 function art(figure) {
   // The first eleven prints use custom layouts. Later sheets are 4 by 4.
@@ -135,7 +135,7 @@ function paperStreak(track) {
 function header() {
   const count=streak()
   const current=['read','paper'].includes(view())?originView:view()
-  $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['research','paper','Research'],['favourites','heart','Favourites']].map(
+  $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['research','paper','Research'],['science','lab','Science'],['favourites','heart','Favourites']].map(
     ([page,glyph,label])=>`<a href="#${page}" ${current===page?'aria-current="page"':''}>${icon(glyph)}${label}</a>`).join('')
   $('#tools').innerHTML=`<button id="streak" data-do="streak" aria-label="${count} deck streak">${icon('fire',21)}<b>${count}</b><span>deck streak</span></button>
     <i></i>${button('mode',dark()?'sun':'moon','Use '+(dark()?'light':'dark')+' mode','tool')}
@@ -186,7 +186,10 @@ async function sync(force=false) {
       // The research manifest is optional. A library without one simply shows an empty section.
       try {
         const {tracks}=await device.read('research')
-        papers=tracks.map(t=>({key:t.key,name:t.name,decks:t.decks.map(d=>({...d,rid:t.key+'-'+d.date,trackName:t.name}))}))
+        papers=tracks.map(t=>{
+          const section=t.section==='science'?'science':'research'
+          return {key:t.key,name:t.name,section,decks:t.decks.map(d=>({...d,rid:t.key+'-'+d.date,trackName:t.name,section}))}
+        })
       } catch { /* Keep the last manifest read in this session. */ }
       refreshDates()
       const change=was!==JSON.stringify([all,papers]) || old!==index[0]?.date || seen!==shown.map(t=>t.decks.length).join()
@@ -224,27 +227,36 @@ function library() {
   $('select').onchange=e=>{filter=e.target.value;library()}
 }
 function entry(d) {
-  if (d.rid) return `<article class="entry paper">
+  if (d.rid) return `<article class="entry paper ${kind(d)[0]}">
     <a href="#paper/${d.rid}"><div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
-    <h2>${escape(d.title)}</h2><small>${escape(d.paper)}</small>
-    <small>${escape(d.authors)}${view()==='favourites'?' · '+escape(d.trackName):''}${finished.has(d.rid)?' · Read':''}</small></div></a>
+    <h2>${escape(d.title)}</h2><small>${escape(d.paper ?? d.concept ?? '')}</small>
+    <small>${[d.authors,view()==='favourites' && d.trackName,finished.has(d.rid) && 'Read'].filter(Boolean).map(escape).join(' · ')}</small></div></a>
     ${heart(d.rid)}</article>`
   return `<article class="entry ${categories[d.type][0]}">
     <a href="#read/${deckId(d)}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
     <h2>${escape(d.title)}</h2><small>${escape(d.category)}${d.archiveId?' · Earlier edition':''}${finished.has(deckId(d))?' · Read':''}</small></div></a>
     ${heart(deckId(d))}</article>`
 }
-function researchList() {
-  const wanted=location.hash.split('/')[1] || localStorage.getItem('kindling.track')
-  const track=shown.find(t=>t.key===wanted) || shown[0]
-  if (track) localStorage.setItem('kindling.track',track.key)
+// Research has one tab per track. Science is one stream, with a tab per subject.
+function researchList(section='research') {
+  const science=section==='science'
+  const tracks=shown.filter(t=>t.section===section)
+  const wanted=decodeURIComponent(location.hash.split('/')[1] || '') || (science?'':localStorage.getItem('kindling.track'))
+  const track=science?tracks[0]:tracks.find(t=>t.key===wanted) || tracks[0]
+  if (track && !science) localStorage.setItem('kindling.track',track.key)
   const count=track?paperStreak(track):0
-  main.innerHTML=`<div class="page-head"><h1>Research</h1>
-    ${track?`<span class="chip">${icon('fire',17)}<b>${count}</b> paper streak</span>`:''}</div>
-    ${shown.length>1?`<div class="tabs">${shown.map(t=>`<a href="#research/${t.key}" ${t===track?'aria-current="true"':''}>${escape(t.name)}</a>`).join('')}</div>`:''}
-    ${track?.decks.length?`<div class="shelf">${track.decks.map(entry).join('')}</div>`:
-    `<div class="empty">${icon('paper',34)}<h2>No papers yet</h2>
-      <p>New papers arrive on Tuesday, Thursday and Saturday, explained in depth.</p>
+  const subjects=science && track?[...new Set(track.decks.map(d=>d.topic))].sort():[]
+  const subject=subjects.includes(wanted)?wanted:''
+  const list=track?track.decks.filter(d=>!subject || d.topic===subject):[]
+  const tabs=science?(subjects.length>1?[['','All'],...subjects.map(t=>[encodeURIComponent(t),t])].map(([path,label])=>
+      `<a href="#science${path?'/'+path:''}" ${(path?label===subject:!subject)?'aria-current="true"':''}>${escape(label)}</a>`):[]):
+    tracks.length>1?tracks.map(t=>`<a href="#research/${t.key}" ${t===track?'aria-current="true"':''}>${escape(t.name)}</a>`):[]
+  main.innerHTML=`<div class="page-head"><h1>${science?'Science':'Research'}</h1>
+    ${track?`<span class="chip">${icon('fire',17)}<b>${count}</b> ${science?'deck':'paper'} streak</span>`:''}</div>
+    ${tabs.length?`<div class="tabs">${tabs.join('')}</div>`:''}
+    ${list.length?`<div class="shelf">${list.map(entry).join('')}</div>`:
+    `<div class="empty">${icon(science?'lab':'paper',34)}<h2>${science?'No science decks yet':'No papers yet'}</h2>
+      <p>${science?'A new idea arrives on Tuesday, Thursday and Saturday, explained with pictures.':'New papers arrive on Tuesday, Thursday and Saturday, explained in depth.'}</p>
       ${button('refresh','refresh','Check for decks','secondary',true)}</div>`}`
 }
 function heart(id) {
@@ -264,7 +276,7 @@ function drawCard(direction='') {
   const paper=!!d.rid
   const cue=card.role==='source'?'Source':card.role==='takeaway'?(paper?'What next':'Try this'):paper?(card.section ?? d.trackName):d.category
   const isRead=view()==='read' || paper
-  const back={favourites:'Favourites',research:'Research'}[originView] || 'Archive'
+  const back={favourites:'Favourites',research:'Research',science:'Science'}[originView] || 'Archive'
   main.innerHTML=`<div class="page-head">
     ${isRead?`<a class="return" href="#${originView}">${icon('back')} ${back}</a>`:
     `<h1>${d.date===today()?'Today’s deck':'Latest deck'}</h1>`}
@@ -279,7 +291,7 @@ function drawCard(direction='') {
             <h2 class="${card.heading.length>34?'long':''}">${paper?rich(card.heading):escape(card.heading)}</h2>
             ${paper && card.figure?`<figure class="fig"><figcaption>${escape(card.figure.caption ?? '')}</figcaption></figure>`:''}
             <p>${paper?rich(card.text):escape(card.text)}</p>
-            ${paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
+            ${paper && d.paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
             ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
           </div>${paper?'':art(card.figure ?? d.art)}
         </div>
@@ -324,7 +336,7 @@ function move(step) {
   if (pos+step<0) return
   if (pos+step>=deck.cards.length) {
     dialog('Deck complete',`<p>You’ve finished <strong>${escape(deck.title)}</strong>. Your progress is saved on this phone.</p>
-      <div class="actions">${deck.rid?button('papers','paper','More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
+      <div class="actions">${deck.rid?button('papers',kind(deck)[1],deck.section==='science'?'More science':'More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
     return
   }
   pos+=step
@@ -338,12 +350,11 @@ async function route() {
     originView=view()
     return library()
   }
-  if (view()==='research') {
-    originView='research'
-    return researchList()
+  if (['research','science'].includes(view())) {
+    originView=view()
+    return researchList(view())
   }
   const requested=['read','paper'].includes(view())?location.hash.split('/')[1]:null
-  if (view()==='paper' && originView!=='favourites') originView='research'
   const entry=view()==='paper'?shown.flatMap(t=>t.decks).find(d=>d.rid===requested):
     requested?index.find(d=>deckId(d)===requested):index.find(d=>!d.archiveId)
   if (!entry) {
@@ -351,13 +362,14 @@ async function route() {
       ${button('refresh','refresh','Check for decks','primary',true)}${button('archive','archive','Archive','secondary',true)}</div>`
     return
   }
+  if (entry.rid && originView!=='favourites') originView=entry.section
   const name=deckId(entry)
   if (!deck || deckId(deck)!==name) main.innerHTML='<p class="loading">Opening deck…</p>'
   try {
     const next=await device.read(name)
     if (serial!==routeSerial) return
     if (entry.rid) {
-      Object.assign(next,{rid:entry.rid,trackName:entry.trackName})
+      Object.assign(next,{rid:entry.rid,trackName:entry.trackName,section:entry.section})
       // Each key term is also read once as a card, right after the opening question.
       const terms=Array.isArray(next.terms)?next.terms.filter(t=>t && typeof t.term==='string' && typeof t.text==='string'):[]
       next.terms=terms
@@ -415,7 +427,7 @@ document.addEventListener('click',async e=>{
       case 'previous': move(-1); break
       case 'again': modal.close();pos=0;drawCard();break
       case 'archive': modal.close(); location.hash='archive'; break
-      case 'papers': modal.close(); location.hash='research'; break
+      case 'papers': modal.close(); location.hash=deck?.section==='science'?'science':'research'; break
       case 'terms': glossary(); break
       case 'report': await share('Kindling — '+deck.title+' ('+deck.date+')\nI spotted an issue on card '+(pos+1)+'. ', 'Report this deck'); break
       case 'clear': filter='';library();break
@@ -424,7 +436,7 @@ document.addEventListener('click',async e=>{
         if (favourites.has(id)) favourites.delete(id); else favourites.add(id)
         save('favourites',favourites)
         if (view()==='favourites') library()
-        else if (view()==='research') researchList()
+        else if (['research','science'].includes(view())) researchList(view())
         else target.outerHTML=heart(id)
         toast(favourites.has(id)?'Saved to favourites':'Removed from favourites')
         break
