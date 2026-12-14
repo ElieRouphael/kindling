@@ -284,7 +284,8 @@ dialog #message:not(:empty){bottom:30px}
 .subjects a{padding:5px 13px;border:1px solid var(--line);border-radius:30px;font-size:13.5px;font-weight:600;color:var(--sub)}
 .subjects a[aria-current]{border-color:var(--ink);color:var(--ink)}
 .options{display:grid;gap:10px;margin:18px 0 4px;pointer-events:auto}
-.card.quiz.deep .copy h2{font-size:clamp(22px,2.2vw,28px);line-height:1.25;letter-spacing:-.02em;font-weight:600}
+.card.quiz .copy{width:100%}
+.card.quiz .copy h2,.card.quiz.deep .copy h2{font-size:clamp(22px,2.2vw,28px);line-height:1.25;letter-spacing:-.02em;font-weight:600}
 .options button{display:block;width:100%;text-align:left;padding:12px 16px;border:1px solid var(--line);border-radius:14px;font-size:15.5px;line-height:1.4;color:var(--ink);background:var(--panel);min-height:46px}
 .options button:not(:disabled):hover{background:var(--hover)}
 .options .right{border-color:#2f7a4d;background:color-mix(in srgb,#2f7a4d 14%,transparent);font-weight:600}
@@ -292,7 +293,10 @@ dialog #message:not(:empty){bottom:30px}
 .options button:disabled{opacity:1;cursor:default}
 .why{margin-top:14px;font-size:15px}.score{margin-top:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--sub)}
-.chip svg{color:var(--flame);fill:color-mix(in srgb,var(--flame) 12%,transparent)}.chip b{color:var(--ink)}
+.chip svg{color:var(--streak,var(--flame));fill:color-mix(in srgb,var(--streak,var(--flame)) 14%,transparent)}
+.hue-r0{--streak:#2c5fa8}.hue-r1{--streak:#0e8a8a}.hue-s0{--streak:#2f7a4d}.hue-s1{--streak:#6b4fa3}
+[data-mode=dark] .hue-r0{--streak:#6c9fe6}[data-mode=dark] .hue-r1{--streak:#4fc4c4}[data-mode=dark] .hue-s0{--streak:#74c08a}[data-mode=dark] .hue-s1{--streak:#b39ae0}
+.chip[class*=hue-] b{color:var(--streak)}.chip b{color:var(--ink)}
 .tabs{display:flex;gap:4px;padding:4px;margin:0 0 18px;border:1px solid var(--line);border-radius:30px;background:var(--panel);width:max-content;max-width:100%}
 .tabs a{padding:8px 20px;border-radius:30px;font-size:15px;font-weight:650;color:var(--sub);min-height:40px;display:flex;align-items:center}
 .tabs a[aria-current]{background:var(--ink);color:var(--bg)}

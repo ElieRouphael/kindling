@@ -91,6 +91,7 @@ const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
 const deckId = d=>d.rid ?? d.archiveId ?? d.date
 const kind = d=>d.rid?(d.section==='science'?['science'+(d.tone?' tone'+d.tone:''),'lab']:['paper','paper']):categories[d.type]
 const scores = ()=>JSON.parse(localStorage.getItem('kindling.quiz')||'{}')
+const streaks = ()=>localStorage.getItem('kindling.streaks')!=='off'
 const visible = d=>Date.parse(d.publishAt)<=Date.now()
 function art(figure) {
   // The first eleven prints use custom layouts. Later sheets are 4 by 4.
@@ -138,8 +139,8 @@ function header() {
   const current=['read','paper'].includes(view())?originView:view()
   $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['research','paper','Research'],['science','lab','Discover'],['favourites','heart','Favourites']].map(
     ([page,glyph,label])=>`<a href="#${page}" ${current===page?'aria-current="page"':''}>${icon(glyph)}${label}</a>`).join('')
-  $('#tools').innerHTML=`<button id="streak" data-do="streak" aria-label="${count} deck streak">${icon('fire',21)}<b>${count}</b><span>deck streak</span></button>
-    <i></i>${button('mode',dark()?'sun':'moon','Use '+(dark()?'light':'dark')+' mode','tool')}
+  $('#tools').innerHTML=`${streaks()?`<button id="streak" data-do="streak" aria-label="${count} deck streak">${icon('fire',21)}<b>${count}</b><span>deck streak</span></button>
+    <i></i>`:''}${button('mode',dark()?'sun':'moon','Use '+(dark()?'light':'dark')+' mode','tool')}
     ${button('settings','settings','Settings','tool')}`
   $('meta[name=theme-color]').content=dark()?'#161c24':'#faf9f5'
 }
@@ -158,7 +159,9 @@ function setupBody(push) {
 }
 async function settings() {
   const push=await device.subscription()
-  dialog('This phone',setupBody(push)+`<hr><div class="row"><strong>Offline library</strong>${button('refresh','refresh','Check for decks','secondary',true)}</div>
+  dialog('This phone',setupBody(push)+`<hr><div class="row"><div><strong>Streaks</strong><small>Show reading streaks in the header and on the lists</small></div>
+    ${button('streaks','fire',streaks()?'Hide':'Show','secondary',true)}</div>
+  <hr><div class="row"><strong>Offline library</strong>${button('refresh','refresh','Check for decks','secondary',true)}</div>
   <small>Once opened, decks are available offline. Clearing browser data also removes the reading key, favourites and streak.</small>`)
 }
 async function locked() {
@@ -193,6 +196,8 @@ async function sync(force=false) {
         })
         // Tracks that share the second section each get their own colour.
         papers.filter(t=>t.section==='science').forEach((t,i)=>{ for (const d of t.decks) d.tone=i })
+        // Every track's streak has its own colour, so it is never mistaken for another.
+        for (const section of ['research','science']) papers.filter(t=>t.section===section).forEach((t,i)=>{ t.hue=section[0]+i })
       } catch { /* Keep the last manifest read in this session. */ }
       refreshDates()
       const change=was!==JSON.stringify([all,papers]) || old!==index[0]?.date || seen!==shown.map(t=>t.decks.length).join()
@@ -257,7 +262,7 @@ function researchList(section='research') {
   const chips=subjects.length>1?[['','All'],...subjects.map(t=>[t,t])].map(([value,label])=>
     `<a href="#${section}/${track.key}${value?'/'+encodeURIComponent(value):''}" ${value===subject?'aria-current="true"':''}>${escape(label)}</a>`):[]
   main.innerHTML=`<div class="page-head"><h1>${science?'Discover':'Research'}</h1>
-    ${track?`<span class="chip">${icon('fire',17)}<b>${count}</b> ${science?'deck':'paper'} streak</span>`:''}</div>
+    ${track && streaks()?`<span class="chip hue-${track.hue}">${icon('fire',17)}<b>${count}</b> ${escape(track.name)} streak</span>`:''}</div>
     ${tabs.length?`<div class="tabs">${tabs.join('')}</div>`:''}
     ${chips.length?`<div class="subjects">${chips.join('')}</div>`:''}
     ${list.length?`<div class="shelf">${list.map(entry).join('')}</div>`:
@@ -279,8 +284,8 @@ function drawCard(direction='') {
     save('finished',finished)
     header()
   }
-  const paper=!!d.rid
-  const quiz=card.role==='quiz', picked=quiz?scores()[d.rid]?.[card.n]:undefined
+  const paper=!!d.rid, show=paper?rich:escape
+  const quiz=card.role==='quiz', picked=quiz?scores()[deckId(d)]?.[card.n]:undefined
   const cue=quiz?'Question '+(card.n+1)+' of '+d.quiz.length:card.role==='source'?'Source':card.role==='takeaway'?(paper?'What next':'Try this'):paper?(card.section ?? d.trackName):d.category
   const isRead=view()==='read' || paper
   const back={favourites:'Favourites',research:'Research',science:'Discover'}[originView] || 'Archive'
@@ -297,12 +302,12 @@ function drawCard(direction='') {
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
             <h2 class="${card.heading.length>34?'long':''}">${paper?rich(card.heading):escape(card.heading)}</h2>
             ${paper && card.figure?`<figure class="fig"><figcaption>${escape(card.figure.caption ?? '')}</figcaption></figure>`:''}
-            ${quiz?`<div class="options">${card.options.map((o,i)=>`<button data-do="answer" data-i="${i}" ${picked===undefined?'':'disabled'} class="${picked===undefined?'':i===card.answer?'right':i===picked?'wrong':''}">${rich(o)}</button>`).join('')}</div>
-            ${picked===undefined?'':`<p class="why"><b>${picked===card.answer?'Correct.':'Not quite.'}</b> ${rich(card.why)}</p>`}`:
+            ${quiz?`<div class="options">${card.options.map((o,i)=>`<button data-do="answer" data-i="${i}" ${picked===undefined?'':'disabled'} class="${picked===undefined?'':i===card.answer?'right':i===picked?'wrong':''}">${show(o)}</button>`).join('')}</div>
+            ${picked===undefined?'':`<p class="why"><b>${picked===card.answer?'Correct.':'Not quite.'}</b> ${show(card.why)}</p>`}`:
             `<p>${paper?rich(card.text):escape(card.text)}</p>`}
             ${paper && d.paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
             ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
-          </div>${paper?'':art(card.figure ?? d.art)}
+          </div>${paper || quiz?'':art(card.figure ?? d.art)}
         </div>
       </article>
       <div class="below">
@@ -344,7 +349,7 @@ function move(step) {
   if (!deck || !$('.card') || modal.open) return
   if (pos+step<0) return
   if (pos+step>=deck.cards.length) {
-    const mine=scores()[deck.rid] || [], total=deck.quiz?.length
+    const mine=scores()[deckId(deck)] || [], total=deck.quiz?.length
     dialog('Deck complete',`<p>You’ve finished <strong>${escape(deck.title)}</strong>. Your progress is saved on this phone.</p>
       ${total?`<p class="score">${mine.filter(v=>v!=null).length<total?'You skipped some questions. ':''}Questions right: <strong>${deck.quiz.filter((q,i)=>mine[i]===q.answer).length} of ${total}</strong></p>`:''}
       <div class="actions">${deck.rid?button('papers',kind(deck)[1],deck.section==='science'?'More '+deck.trackName.toLowerCase():'More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
@@ -384,12 +389,13 @@ async function route() {
       // Each key term is also read once as a card, right after the opening question.
       const terms=Array.isArray(next.terms)?next.terms.filter(t=>t && typeof t.term==='string' && typeof t.text==='string'):[]
       next.terms=terms
-      // Test questions come after the takeaway and before the source.
-      const text=v=>typeof v==='string' && v
-      next.quiz=(Array.isArray(next.quiz)?next.quiz:[]).filter(q=>q && text(q.q) && text(q.why) && Array.isArray(q.options) && q.options.length>1 && q.options.every(text) && Number.isInteger(q.answer) && q.answer>=0 && q.answer<q.options.length)
-      next.cards=[next.cards[0],...terms.map(t=>({role:'body',section:'Definition',heading:t.term,text:t.text})),...next.cards.slice(1,-1),
-        ...next.quiz.map((q,n)=>({role:'quiz',heading:q.q,text:'',options:q.options,answer:q.answer,why:q.why,n})),next.cards.at(-1)]
+      next.cards=[next.cards[0],...terms.map(t=>({role:'body',section:'Definition',heading:t.term,text:t.text})),...next.cards.slice(1)]
     }
+    // Test questions come after the takeaway and before the source.
+    const text=v=>typeof v==='string' && v
+    next.quiz=(Array.isArray(next.quiz)?next.quiz:[]).filter(q=>q && text(q.q) && text(q.why) && Array.isArray(q.options) && q.options.length>1 && q.options.every(text) && Number.isInteger(q.answer) && q.answer>=0 && q.answer<q.options.length)
+    next.cards=[...next.cards.slice(0,-1),
+      ...next.quiz.map((q,n)=>({role:'quiz',heading:q.q,text:'',options:q.options,answer:q.answer,why:q.why,n})),next.cards.at(-1)]
     if (deckId(next)!==name || next.date!==entry.date || next.publishAt!==entry.publishAt || next.title!==entry.title || !visible(next)) throw Error()
     pos=latestRead===name?pos:0
     if (pos>=next.cards.length) pos=0
@@ -440,16 +446,17 @@ document.addEventListener('click',async e=>{
       case 'retry': location.reload(); break
       case 'next': move(1); break
       case 'previous': move(-1); break
-      case 'again': { modal.close();pos=0; const all=scores(); delete all[deck.rid]; localStorage.setItem('kindling.quiz',JSON.stringify(all)); drawCard();break }
+      case 'again': { modal.close();pos=0; const all=scores(); delete all[deckId(deck)]; localStorage.setItem('kindling.quiz',JSON.stringify(all)); drawCard();break }
       case 'archive': modal.close(); location.hash='archive'; break
       case 'papers': modal.close(); location.hash=deck?.section==='science'?'science':'research'; break
       case 'terms': glossary(); break
+      case 'streaks': localStorage.setItem('kindling.streaks',streaks()?'off':'on'); await settings(); header(); if (['research','science'].includes(view())) researchList(view()); break
       case 'answer': {
         const card=deck.cards[pos], all=scores()
-        if (card?.role!=='quiz' || all[deck.rid]?.[card.n]!=null) break
-        const mine=all[deck.rid] ?? []
+        if (card?.role!=='quiz' || all[deckId(deck)]?.[card.n]!=null) break
+        const mine=all[deckId(deck)] ?? []
         mine[card.n]=Number(target.dataset.i)
-        all[deck.rid]=mine
+        all[deckId(deck)]=mine
         localStorage.setItem('kindling.quiz',JSON.stringify(all))
         drawCard(); break
       }

@@ -1,4 +1,4 @@
-const version = 'kindling-shell-9'
+const version = 'kindling-shell-10'
 const root = self.registration.scope
 const assets = ['./','index.html','app.css','theme.js','app.js','device.js','icons.js','app.webmanifest',
   'fonts/newsreader.woff2','fonts/dm-sans.woff2','icons/mark.svg','icons/192.png','icons/512.png',
