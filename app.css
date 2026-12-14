@@ -276,3 +276,36 @@ dialog #message:not(:empty){bottom:30px}
   .eyebrow{max-width:calc(100% - 44px);flex-wrap:wrap;row-gap:5px}
   .entry-copy{min-width:0}
 }
+/* Research: paper decks have no print, so the text and equations use the full card. */
+.paper{--accent:#2c5fa8;--bright:#6c9fe6}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--sub)}
+.chip svg{color:var(--flame);fill:color-mix(in srgb,var(--flame) 12%,transparent)}.chip b{color:var(--ink)}
+.tabs{display:flex;gap:4px;padding:4px;margin:0 0 18px;border:1px solid var(--line);border-radius:30px;background:var(--panel);width:max-content;max-width:100%}
+.tabs a{padding:8px 20px;border-radius:30px;font-size:15px;font-weight:650;color:var(--sub);min-height:40px;display:flex;align-items:center}
+.tabs a[aria-current]{background:var(--ink);color:var(--bg)}
+.entry.paper a{padding-left:28px}
+.entry.paper h2{font-size:27px;margin-bottom:8px}
+.entry.paper small+small{margin-top:3px;opacity:.85}
+.card.deep .sheet{align-items:flex-start}
+.card.deep .copy{width:100%;padding:70px 7% 46px}
+.card.deep h2{font-size:clamp(28px,3vw,38px);max-width:92%}
+.card.deep.hook h2{font-size:clamp(34px,4vw,50px)}
+.card.deep .copy p{max-width:none;font-size:clamp(17px,1.4vw,19px);line-height:1.58}
+.cite{margin-top:24px;padding-top:15px;border-top:1px solid var(--line);line-height:1.4}
+.cite b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.tex .katex{font-size:1.08em}
+.copy h2 .katex{font-size:.92em}
+.tex.display{display:block;margin:15px 0;padding:5px 0;text-align:center;overflow-x:auto;overflow-y:hidden;pointer-events:auto;touch-action:pan-x pan-y}
+.tex.display .katex-display{margin:0}
+@media(max-width:950px){nav{gap:18px}}
+@media(max-width:760px){
+  nav a{width:24%}
+  .tabs{margin-bottom:13px}
+  .tabs a{padding:7px 16px;font-size:14px}
+  .entry.paper a{padding:16px 44px 16px 16px}
+  .entry.paper h2{font-size:22px;margin-bottom:6px}
+  .card.deep .copy{padding:38px 7% 26px}
+  .card.deep h2,.card.deep.hook h2{font-size:clamp(25px,7vw,32px);max-width:none}
+  .card.deep .copy p{font-size:clamp(16px,4.3vw,18px);line-height:1.5}
+  .cite{margin-top:18px}
+}

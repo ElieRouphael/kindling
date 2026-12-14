@@ -7,6 +7,34 @@ const categories = {
   Story:['story','book'], Concept:['concept','idea'], Portrait:['portrait','person'],
   Experiment:['experiment','lab'], 'Myth vs reality':['myth','book'], Practice:['practice','practice']
 }
+// Research cards carry LaTeX between dollar signs. The pipeline validates the same split.
+const rich = s=>escape(s).replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g,(_,block,inline)=>
+  `<span class="tex${block?' display':''}" role="math">${block ?? inline}</span>`)
+let mathReady
+function typeset() {
+  const formulas=[...main.querySelectorAll('.tex:not(.done)')]
+  if (!formulas.length) return
+  mathReady ??= new Promise((ok,fail)=>{
+    const sheet=Object.assign(document.createElement('link'),{rel:'stylesheet',href:'math/katex.min.css'})
+    const script=Object.assign(document.createElement('script'),{src:'math/katex.min.js',onload:ok,onerror:fail})
+    document.head.append(sheet,script)
+  })
+  mathReady.then(()=>{
+    for (const el of formulas) {
+      if (!el.isConnected) continue
+      const tex=el.textContent
+      el.setAttribute('aria-label',tex)
+      try {
+        self.katex.render(tex,el,{displayMode:el.classList.contains('display'),output:'html',throwOnError:false,strict:'ignore',maxExpand:100})
+        // The bundled KaTeX leaves these two widths to the stylesheet API, which the content policy allows.
+        for (const svg of el.querySelectorAll('svg[preserveAspectRatio="xMinYMin"]')) svg.style.width=svg.getAttribute('width')
+      } catch { el.textContent=tex }
+      // Shrink a displayed equation that is wider than the card. Below 70% it scrolls sideways instead.
+      if (el.scrollWidth>el.clientWidth) el.style.fontSize=Math.max(.7,(el.clientWidth-2)/el.scrollWidth)+'em'
+      el.classList.add('done')
+    }
+  }).catch(()=>{ mathReady=null })
+}
 const escape = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const today = ()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date())
 const format = (day,long=false)=>new Date(day+'T12:00Z').toLocaleDateString('en-GB',{
@@ -18,7 +46,8 @@ const dark = ()=>document.documentElement.dataset.mode==='dark'
 const button = (action,glyph,label,classes='',withText=false,extra='')=>
   `<button class="${classes}" data-do="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${extra}>${glyph?icon(glyph):''}${withText?escape(label):''}</button>`
 const view = ()=>location.hash.slice(1).split('/')[0] || 'home'
-const deckId = d=>d.archiveId ?? d.date
+const deckId = d=>d.rid ?? d.archiveId ?? d.date
+const kind = d=>d.rid?['paper','paper']:categories[d.type]
 const visible = d=>Date.parse(d.publishAt)<=Date.now()
 function art(figure) {
   // The first eleven prints use custom layouts. Later sheets are 4 by 4.
@@ -31,8 +60,8 @@ function art(figure) {
   }
   return `<div aria-hidden="true" class="art ${classes}"></div>`
 }
-const typeLabel = d=>`<span class="type">${icon(categories[d.type][1],17)}${escape(d.type)}</span>`
-let phoneId, all=[], index=[], deck, pos=0, favourites, finished, filter='', loaded=false, loading
+const typeLabel = (d,label=d.rid?d.topic:d.type)=>`<span class="type">${icon(kind(d)[1],17)}${escape(label)}</span>`
+let phoneId, all=[], index=[], papers=[], shown=[], deck, pos=0, favourites, finished, filter='', loaded=false, loading
 let toastTimer, timer, routeSerial=0, latestRead='', originView='archive'
 function toast(text) {
   clearTimeout(toastTimer)
@@ -52,10 +81,19 @@ function streak() {
   }
   return total
 }
+// Each research track keeps its own streak. Days without a paper never break it.
+function paperStreak(track) {
+  let total=0
+  for (const [i,d] of track.decks.entries()) {
+    if (finished.has(d.rid)) total++
+    else if (i!==0 || d.date!==today()) break
+  }
+  return total
+}
 function header() {
   const count=streak()
-  const current=view()==='read'?originView:view()
-  $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['favourites','heart','Favourites']].map(
+  const current=['read','paper'].includes(view())?originView:view()
+  $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['research','paper','Research'],['favourites','heart','Favourites']].map(
     ([page,glyph,label])=>`<a href="#${page}" ${current===page?'aria-current="page"':''}>${icon(glyph)}${label}</a>`).join('')
   $('#tools').innerHTML=`<button id="streak" data-do="streak" aria-label="${count} deck streak">${icon('fire',21)}<b>${count}</b><span>deck streak</span></button>
     <i></i>${button('mode',dark()?'sun':'moon','Use '+(dark()?'light':'dark')+' mode','tool')}
@@ -90,20 +128,26 @@ function errorScreen(message) {
 }
 function refreshDates() {
   index=all.filter(visible).reverse()
+  shown=papers.map(t=>({...t,decks:t.decks.filter(visible).reverse()}))
   clearTimeout(timer)
-  const next=all.find(d=>!visible(d))
+  const next=[...all,...papers.flatMap(t=>t.decks)].filter(d=>!visible(d)).sort((a,b)=>Date.parse(a.publishAt)-Date.parse(b.publishAt))[0]
   if (next) timer=setTimeout(()=>sync(),Math.max(100,Math.min(86400000,Date.parse(next.publishAt)-Date.now()+30)))
 }
 async function sync(force=false) {
   if (loading) return loading
   loading=(async()=>{
     try {
-      const was=JSON.stringify(all), old=index[0]?.date
+      const was=JSON.stringify([all,papers]), old=index[0]?.date, seen=shown.map(t=>t.decks.length).join()
       const result=await device.read('index')
       if (!Array.isArray(result)) throw Error('bad index')
       all=result
+      // The research manifest is optional. A library without one simply shows an empty section.
+      try {
+        const {tracks}=await device.read('research')
+        papers=tracks.map(t=>({key:t.key,name:t.name,decks:t.decks.map(d=>({...d,rid:t.key+'-'+d.date,trackName:t.name}))}))
+      } catch { /* Keep the last manifest read in this session. */ }
       refreshDates()
-      const change=was!==JSON.stringify(all) || old!==index[0]?.date
+      const change=was!==JSON.stringify([all,papers]) || old!==index[0]?.date || seen!==shown.map(t=>t.decks.length).join()
       const keep=loaded && !force && !change
       loaded=true
       if (!keep) await route()
@@ -123,18 +167,43 @@ async function sync(force=false) {
 function library() {
   const saved=view()==='favourites'
   const list=index.filter(d=>(saved?favourites.has(deckId(d)):true) && (!filter || filter===d.type))
+  if (saved && !filter) {
+    list.push(...shown.flatMap(t=>t.decks).filter(d=>favourites.has(d.rid)))
+    list.sort((a,b)=>b.date.localeCompare(a.date))
+  }
   main.innerHTML=`<div class="page-head"><h1>${saved?'Favourites':'Archive'}</h1>
     <label class="filter"><select aria-label="Filter by type"><option value="">All types</option>
     ${Object.keys(categories).map(t=>`<option ${t===filter?'selected':''}>${t}</option>`).join('')}</select>${icon('down',16)}</label></div>
-    ${list.length?`<div class="shelf">${list.map(d=>`<article class="entry ${categories[d.type][0]}">
-      <a href="#read/${deckId(d)}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
-      <h2>${escape(d.title)}</h2><small>${escape(d.category)}${d.archiveId?' · Earlier edition':''}${finished.has(deckId(d))?' · Read':''}</small></div></a>
-      ${heart(deckId(d))}</article>`).join('')}</div>`:
+    ${list.length?`<div class="shelf">${list.map(entry).join('')}</div>`:
     `<div class="empty">${icon(saved?'heart':'archive',34)}<h2>${filter?'No decks of this type':saved?'No favourites yet':'No decks yet'}</h2>
       <p>${filter?'Try a different filter.':saved?'Tap the heart on any deck to save it on this phone.':'New decks arrive on Monday, Wednesday, Friday and Sunday.'}</p>
       ${filter?button('clear','','Show all types','secondary',true) : ''}</div>`}
   `
   $('select').onchange=e=>{filter=e.target.value;library()}
+}
+function entry(d) {
+  if (d.rid) return `<article class="entry paper">
+    <a href="#paper/${d.rid}"><div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
+    <h2>${escape(d.title)}</h2><small>${escape(d.paper)}</small>
+    <small>${escape(d.authors)}${view()==='favourites'?' · '+escape(d.trackName):''}${finished.has(d.rid)?' · Read':''}</small></div></a>
+    ${heart(d.rid)}</article>`
+  return `<article class="entry ${categories[d.type][0]}">
+    <a href="#read/${deckId(d)}">${art(d.art)}<div class="entry-copy"><div>${typeLabel(d)}<small>${format(d.date)}</small></div>
+    <h2>${escape(d.title)}</h2><small>${escape(d.category)}${d.archiveId?' · Earlier edition':''}${finished.has(deckId(d))?' · Read':''}</small></div></a>
+    ${heart(deckId(d))}</article>`
+}
+function researchList() {
+  const wanted=location.hash.split('/')[1] || localStorage.getItem('kindling.track')
+  const track=shown.find(t=>t.key===wanted) || shown[0]
+  if (track) localStorage.setItem('kindling.track',track.key)
+  const count=track?paperStreak(track):0
+  main.innerHTML=`<div class="page-head"><h1>Research</h1>
+    ${track?`<span class="chip">${icon('fire',17)}<b>${count}</b> paper streak</span>`:''}</div>
+    ${shown.length>1?`<div class="tabs">${shown.map(t=>`<a href="#research/${t.key}" ${t===track?'aria-current="true"':''}>${escape(t.name)}</a>`).join('')}</div>`:''}
+    ${track?.decks.length?`<div class="shelf">${track.decks.map(entry).join('')}</div>`:
+    `<div class="empty">${icon('paper',34)}<h2>No papers yet</h2>
+      <p>New papers arrive on Tuesday, Thursday and Saturday, explained in depth.</p>
+      ${button('refresh','refresh','Check for decks','secondary',true)}</div>`}`
 }
 function heart(id) {
   const saved=favourites.has(id)
@@ -150,23 +219,26 @@ function drawCard(direction='') {
     save('finished',finished)
     header()
   }
-  const cue=card.role==='source'?'Source':card.role==='takeaway'?'Try this':d.category
-  const isRead=view()==='read'
+  const paper=!!d.rid
+  const cue=card.role==='source'?'Source':card.role==='takeaway'?(paper?'What next':'Try this'):paper?(card.section ?? d.trackName):d.category
+  const isRead=view()==='read' || paper
+  const back={favourites:'Favourites',research:'Research'}[originView] || 'Archive'
   main.innerHTML=`<div class="page-head">
-    ${isRead?`<a class="return" href="#${originView}">${icon('back')} ${originView==='favourites'?'Favourites':'Archive'}</a>`:
+    ${isRead?`<a class="return" href="#${originView}">${icon('back')} ${back}</a>`:
     `<h1>${d.date===today()?'Today’s deck':'Latest deck'}</h1>`}
     <time datetime="${d.date}">${icon('calendar',17)}${format(d.date,true)}</time></div>
-    <section class="reader ${categories[d.type][0]}">
-      <article class="card ${card.role}" aria-label="Card ${pos+1} of ${length}">
+    <section class="reader ${kind(d)[0]}">
+      <article class="card ${card.role}${paper?' deep':''}" aria-label="Card ${pos+1} of ${length}">
         <div class="progress" aria-hidden="true">${d.cards.map((_,i)=>`<span class="${i<=pos?'filled':''}"></span>`).join('')}</div>
         ${heart(deckId(d))}
         <div class="sheet ${direction}" aria-live="polite" aria-atomic="true">
           <div class="copy">
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
-            <h2 class="${card.heading.length>34?'long':''}">${escape(card.heading)}</h2>
-            <p>${escape(card.text)}</p>
+            <h2 class="${card.heading.length>34?'long':''}">${paper?rich(card.heading):escape(card.heading)}</h2>
+            <p>${paper?rich(card.text):escape(card.text)}</p>
+            ${paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
             ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
-          </div>${art(card.figure ?? d.art)}
+          </div>${paper?'':art(card.figure ?? d.art)}
         </div>
       </article>
       <div class="below">
@@ -180,6 +252,7 @@ function drawCard(direction='') {
       </div>
     </section>`
   gestures($('.card'))
+  typeset()
 }
 function gestures(card) {
   let start
@@ -202,7 +275,7 @@ function move(step) {
   if (pos+step<0) return
   if (pos+step>=deck.cards.length) {
     dialog('Deck complete',`<p>You’ve finished <strong>${escape(deck.title)}</strong>. Your progress is saved on this phone.</p>
-      <div class="actions">${button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
+      <div class="actions">${deck.rid?button('papers','paper','More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}</div>`)
     return
   }
   pos+=step
@@ -216,8 +289,14 @@ async function route() {
     originView=view()
     return library()
   }
-  const requested=view()==='read'?location.hash.split('/')[1]:null
-  const entry=requested?index.find(d=>deckId(d)===requested):index.find(d=>!d.archiveId)
+  if (view()==='research') {
+    originView='research'
+    return researchList()
+  }
+  const requested=['read','paper'].includes(view())?location.hash.split('/')[1]:null
+  if (view()==='paper' && originView!=='favourites') originView='research'
+  const entry=view()==='paper'?shown.flatMap(t=>t.decks).find(d=>d.rid===requested):
+    requested?index.find(d=>deckId(d)===requested):index.find(d=>!d.archiveId)
   if (!entry) {
     main.innerHTML=`<div class="empty"><h1>This deck isn’t available yet</h1><p>Check for new decks or choose an earlier one.</p>
       ${button('refresh','refresh','Check for decks','primary',true)}${button('archive','archive','Archive','secondary',true)}</div>`
@@ -228,7 +307,8 @@ async function route() {
   try {
     const next=await device.read(name)
     if (serial!==routeSerial) return
-    if (deckId(next)!==name || next.date!==entry.date || next.publishAt!==entry.publishAt || !visible(next)) throw Error()
+    if (entry.rid) Object.assign(next,{rid:entry.rid,trackName:entry.trackName})
+    if (deckId(next)!==name || next.date!==entry.date || next.publishAt!==entry.publishAt || next.title!==entry.title || !visible(next)) throw Error()
     pos=latestRead===name?pos:0
     if (pos>=next.cards.length) pos=0
     latestRead=name
@@ -280,6 +360,7 @@ document.addEventListener('click',async e=>{
       case 'previous': move(-1); break
       case 'again': modal.close();pos=0;drawCard();break
       case 'archive': modal.close(); location.hash='archive'; break
+      case 'papers': modal.close(); location.hash='research'; break
       case 'report': await share('Kindling — '+deck.title+' ('+deck.date+')\nI spotted an issue on card '+(pos+1)+'. ', 'Report this deck'); break
       case 'clear': filter='';library();break
       case 'heart': {
@@ -287,6 +368,7 @@ document.addEventListener('click',async e=>{
         if (favourites.has(id)) favourites.delete(id); else favourites.add(id)
         save('favourites',favourites)
         if (view()==='favourites') library()
+        else if (view()==='research') researchList()
         else target.outerHTML=heart(id)
         toast(favourites.has(id)?'Saved to favourites':'Removed from favourites')
         break
@@ -310,7 +392,8 @@ async function init() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline setup failed. Reload to retry.'))
       navigator.serviceWorker.addEventListener('message',async event=>{
-        if (event.data?.open) { await sync(true);location.hash='read/'+event.data.open }
+        const target=event.data?.hash ?? (event.data?.open && 'read/'+event.data.open)
+        if (target) { await sync(true);location.hash=target }
       })
     }
     favourites=new Set(stored('favourites'))
