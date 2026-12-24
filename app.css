@@ -72,13 +72,13 @@ time{color:var(--sub);font-size:15px;display:flex;align-items:center;gap:9px}
 .heart svg{width:22px;height:22px}
 .heart[aria-pressed=true]{color:var(--flame)}
 .heart[aria-pressed=true] svg{fill:currentColor}
-.art{background-size:310% auto;background-image:url(art/prints.webp);aspect-ratio:1;pointer-events:none;mix-blend-mode:multiply}
+.art{--tile:310% auto;background-size:var(--tile);background-image:url(art/prints.webp);aspect-ratio:1;pointer-events:none;mix-blend-mode:multiply}
 .a1,.a4,.a7{--x:.8%}.a2,.a5,.a8{--x:50%}.a3,.a6,.a9{--x:99.1%}
 .a1,.a2,.a3{--y:.6%}.a4,.a5,.a6{--y:48.6%}.a7,.a8,.a9{--y:99%}
 .art{background-position:var(--x) var(--y)}
 .art.full{background:url(art/01.webp) center/cover}
 .art.a10{background-image:url(art/10.webp)}
-.plate{background-size:400% 400%;background-repeat:no-repeat;clip-path:inset(1%)}
+.plate{--tile:400% 400%;background-repeat:no-repeat;clip-path:inset(1%)}
 .p1{background-image:url(art/plate1.webp)}
 .p2{background-image:url(art/plate2.webp)}
 .p3{background-image:url(art/plate3.webp)}
@@ -185,6 +185,12 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
   .copy p{font-size:clamp(17px,4.55vw,20px);margin-top:12px;line-height:1.43;max-width:none}
   .sheet .art,.card:not(.hook) .art{position:relative;transform:none;width:auto;height:clamp(155px,calc(100svh - 625px),265px);inset:auto;margin:18px auto 16px}
   .sheet:has(.full){display:flex;flex-direction:column;align-items:stretch}
+  /* An opening print fills the width like a full-bleed cover. The square tile is cropped to its middle band. */
+  .card.hook .sheet:has(.art:not(.full)){display:flex;flex-direction:column;align-items:stretch}
+  .card.hook .sheet .art:not(.full){flex:1;align-self:stretch;min-height:150px;width:auto;max-width:none;max-height:none;height:auto;aspect-ratio:auto;margin:5px 0 0;overflow:hidden;background-size:0 0;clip-path:none;
+    mask-image:linear-gradient(to top,#000 64%,transparent 100%)}
+  .card.hook .sheet .art:not(.full)::before{content:"";position:absolute;left:0;right:0;top:50%;aspect-ratio:1;transform:translateY(-50%);
+    background-image:inherit;background-position:inherit;background-repeat:no-repeat;background-size:var(--tile);background-color:inherit;background-blend-mode:inherit}
   .card .sheet .full{margin:5px 0 0;min-height:165px;height:auto;flex:1;background-position:right 51%;background-size:cover;
     mask-image:linear-gradient(to top,#000 64%,transparent 100%)}
   .below{margin:17px 0 0;display:flex;flex-direction:column;gap:6px}
@@ -222,7 +228,8 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
   /* Keep square prints between the favourite button and the bottom margin. */
   .card{container-type:inline-size}
   .card .sheet .art:not(.full){width:auto;height:min(31cqw,calc(100% - 140px));top:calc(50% + 36px)}
-  .card.hook .sheet .art:not(.full){height:min(37cqw,calc(100% - 140px))}
+  /* An opening print fills the same space as a full-bleed cover. */
+  .card.hook .sheet .art:not(.full){height:min(46cqw,100%);top:50%;right:0}
   .sheet:has(.full) .copy h2{max-width:90%}
   .card:not(.hook) .copy h2{max-width:88%}
   .card .full{width:50%}
@@ -266,6 +273,7 @@ body:has(.pairing) main{margin-bottom:20px}
   .copy h2.long,.card:not(.hook) h2{font-size:27px}
   .copy p{font-size:16px;line-height:1.35;margin-top:8px}
   .sheet .art:not(.full){min-height:88px;margin:6px auto}
+  .card.hook .sheet .art:not(.full){min-height:110px;margin:5px 0 0}
   .card .sheet .full{min-height:110px}
   .below{margin-top:8px}
   .controls .circle{width:44px;height:44px}
