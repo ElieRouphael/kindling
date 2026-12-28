@@ -20,8 +20,19 @@ Saved cards, notes, stashes, cards the reader writes, review dates, quiz answers
 
 The bookmark under a card saves it, and a second tap opens its note and stashes. Review brings back saved cards after 1, 3, 7, 14, 30, 60 and 120 days, and a missed card starts again. With the setting on, finishing a research deck adds its key terms to the review. The daily quiz draws up to five questions from finished decks, missed ones first. The daily goal counts cards read, cards reviewed and quiz questions answered, and each card counts once a day.
 
-Listening reads a deck with a voice installed on the phone, one sentence at a time, so a pause resumes at the sentence it interrupted. It waits while test questions are on screen and goes on after them. The settings list the phone's English voices, those kept on the phone first, with a button to hear the choice. A voice marked online may send the text it reads to its own service, so prefer one kept on the phone. Equations are not read symbol by symbol: a lone symbol keeps its letters, and anything longer is announced as a formula or an equation.
+Listening reads a deck with a voice installed on the phone, one sentence at a time, so a pause resumes at the sentence it interrupted. It waits while test questions are on screen and goes on after them. The settings list the phone's English voices, those kept on the phone first, with a button to hear the choice. A voice marked online may send the text it reads to its own service, so prefer one kept on the phone. Short maths is read in words, such as “x squared” or “the sum from i equals 1 to n of x sub i”. An equation too long to follow by ear is announced, not spelled out, unless its card carries text written for the ear.
 
 Search reads every published deck, fetching the ones not yet on the phone, and keeps their text in memory only. A deck may carry a `subject` in the index or in the research manifest. Without one, the reader uses the topic of a research deck and the category of a main deck. Subject names come from the encrypted files, like track names.
 
 The backup in the settings writes these records to one file. Restoring adds them to what the phone already has. The file holds no deck and no key, so a new phone still needs its registration approved. A restored file is read as untrusted text: only the fields the reader writes are kept.
+
+A deck opened from a list fills the screen: the header and the tabs are hidden until the reader goes back, so cards and prints get the room. The Home page keeps them and has a button that opens today's deck full screen.
+
+## Optional fields in the library
+
+The reader works without any of these. Each one is read from the encrypted files when it is there.
+
+- `subject` on a deck's entry in the index or the research manifest: the name the deck is grouped under.
+- `aloud` on a card: the card's text as it should be spoken. Listening reads it in place of `text`. Use it on cards with equations, to say what each one means.
+- `simple` on a card: `{"text": "...", "aloud": "...", "figure": {...}}`. A plainer version of the card's text, shown when the reader taps “Explain it simply”. `aloud` and `figure` are optional. The figure uses the same list of marks as a research figure, and it works on main decks too, where it takes the place of the print.
+- A `courses` file beside the index: `{"courses": [{"key": "...", "name": "...", "about": "...", "decks": ["..."], "test": [...]}]}`. `key` is letters, digits, `-` or `_`. `decks` lists deck names in reading order: a main deck's date or archive name, or a research deck's track key and date joined by a hyphen. A deck that is not published yet is counted as still to come and is never named. `test` is optional and uses the format of a deck's test questions. Without it, the final test draws ten questions from the course's decks. The test opens when every listed deck is published and read.
