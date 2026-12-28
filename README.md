@@ -13,3 +13,13 @@ The Research section lists in-depth decks released between the main ones. Its ma
 On shell or asset changes, increment the cache version in `sw.js` and keep its asset list current. Library updates use a separate encrypted cache. Host the whole directory at one path, with the manifest, service worker and index side by side. The included fonts have OFL licenses in `fonts/`.
 
 The reader uses the cover in lists and the selected illustration on each card. The service worker saves the gallery on installation. The first 11 prints have custom layouts. Each subsequent WebP sheet holds 16 square illustrations in row order. Add future sheets at the end so existing cards keep their illustrations. When adding a sheet, include the matching CSS rule, update the offline asset count and update the private writing guide. Keep the choice of figures and source links inside the encrypted files.
+
+## What stays on the phone
+
+Saved cards, notes, stashes, cards the reader writes, review dates, quiz answers, the daily goal, reading days and milestones are kept in the browser's storage and never leave the phone. A saved card is stored as the name of its deck and the card's place in the file, with a short fingerprint of its text. No deck text is written outside the encrypted files, and the reader takes the text from the deck each time. Add new cards at the end of a published deck where possible. A card moved by an insertion is found again by its fingerprint, and a corrected card by its place.
+
+The bookmark under a card saves it, and a second tap opens its note and stashes. Review brings back saved cards after 1, 3, 7, 14, 30, 60 and 120 days, and a missed card starts again. With the setting on, finishing a research deck adds its key terms to the review. The daily quiz draws up to five questions from finished decks, missed ones first. The daily goal counts cards read, cards reviewed and quiz questions answered, and each card counts once a day. Listening uses the phone's own speech synthesis, so no audio is fetched or stored.
+
+Search reads every published deck, fetching the ones not yet on the phone, and keeps their text in memory only. A deck may carry a `subject` in the index or in the research manifest. Without one, the reader uses the topic of a research deck and the category of a main deck. Subject names come from the encrypted files, like track names.
+
+The backup in the settings writes these records to one file. Restoring adds them to what the phone already has. The file holds no deck and no key, so a new phone still needs its registration approved. A restored file is read as untrusted text: only the fields the reader writes are kept.

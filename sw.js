@@ -1,6 +1,6 @@
-const version = 'kindling-shell-11'
+const version = 'kindling-shell-12'
 const root = self.registration.scope
-const assets = ['./','index.html','app.css','theme.js','app.js','device.js','icons.js','app.webmanifest',
+const assets = ['./','index.html','app.css','theme.js','app.js','device.js','store.js','listen.js','icons.js','app.webmanifest',
   'fonts/newsreader.woff2','fonts/dm-sans.woff2','icons/mark.svg','icons/192.png','icons/512.png',
   'icons/mask.png','art/01.webp','art/prints.webp','art/10.webp',
   ...Array.from({length:8},(_,i)=>'art/plate'+(i+1)+'.webp'),

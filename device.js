@@ -43,9 +43,10 @@ async function decrypt(name,env) {
 }
 
 // Only store authenticated ciphertext. Never replace a good cache with a failed fetch.
-export async function read(name) {
-  let env
-  try {
+// Search, saved cards and review open many decks at once, so they take the copy on the phone when there is one.
+export async function read(name,saved=false) {
+  let env = saved ? await storage('get',name) : null
+  if (!env) try {
     const options = {cache:'no-store',signal:AbortSignal.timeout(6000)}
     const res = await fetch('./library/'+name+'.json', options)
     if (!res.ok) throw Error(res.status === 404 ? 'missing' : 'network')

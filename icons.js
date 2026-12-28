@@ -25,7 +25,22 @@ const paths = {
   repeat:'<path d="M3 4v6h6m-6 0a9 9 0 1 1 0 5"/>',
   copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/>',
   paper:'<path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Zm0 0v5h5M9 13h6m-6 4h4"/>',
-  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>'
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/>',
+  bookmark:'<path d="M7 3h10a1.5 1.5 0 0 1 1.5 1.5V21L12 16.5 5.5 21V4.5A1.5 1.5 0 0 1 7 3Z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  pencil:'<path d="m4 20 1-4.5L16.3 4.2a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19Zm10-13.5 3.5 3.5"/>',
+  speaker:'<path d="M4 9.5v5h3.5L13 19V5L7.5 9.5Zm12.5-1a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+  trash:'<path d="M4 7h16M9.5 7V4h5v3m4 0-.8 12.5a1.5 1.5 0 0 1-1.5 1.5H7.8a1.5 1.5 0 0 1-1.5-1.5L5.5 7m4.5 4v6m4-6v6"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',
+  upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 21h16"/>',
+  chart:'<path d="M5 20v-8m7 8V5m7 15v-6"/>',
+  stack:'<path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  medal:'<circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 8 5-3 5 3-1.5-8"/>',
+  cards:'<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/>',
+  quiz:'<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.9 2.9 0 1 1 4.5 2.4c-1 .7-1.8 1.3-1.8 2.5m0 3v.1"/>',
+  tag:'<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9Z"/><circle cx="8" cy="8" r="1.4"/>'
 }
 export function icon(name, size=20) {
   return `<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`
