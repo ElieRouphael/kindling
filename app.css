@@ -147,7 +147,7 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
 @media(max-width:950px){
   nav{margin-left:0;gap:22px}
   .top{padding:0 4%}
-  #streak span{display:none}
+  #streak .label{display:none}
   .brand{font-size:30px;gap:6px}
   .sheet{min-height:430px}
   .copy{padding-left:5%}
@@ -254,7 +254,7 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
   .card .sheet .full{min-height:130px}
   .eyebrow{margin-bottom:16px}
 }
-body:has(.pairing) :is(nav,#streak,#tools i){display:none}
+body:has(.pairing) :is(nav,#tools a,#tools i){display:none}
 body:has(.pairing) main{margin-bottom:20px}
 @media(min-width:761px){body:has(.pairing) .top{justify-content:space-between}}
 @media(max-width:760px){
@@ -356,4 +356,137 @@ dialog #message:not(:empty){bottom:30px}
   .card.deep h2,.card.deep.hook h2{font-size:clamp(25px,7vw,32px);max-width:none}
   .card.deep .copy p{font-size:clamp(16px,4.3vw,18px);line-height:1.5}
   .cite{margin-top:18px}
+}
+/* Progress: the ring around the flame fills as today's goal is met. */
+#streak{display:flex;align-items:center;color:inherit}
+#streak[aria-current] b{color:var(--brand)}
+.dial{position:relative;display:grid;place-items:center;flex:none}
+#streak .dial{width:34px;height:34px;margin-right:2px}
+#streak .dial svg{margin:0}
+.dial .ring,#streak .ring{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:3}
+.ring .track{stroke:var(--track)}
+.ring .fill{stroke:var(--flame);stroke-linecap:round}
+a.tool,a.primary,a.secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.2}
+.goal{display:flex;align-items:center;gap:26px;padding:24px 26px;border:1px solid var(--line);border-radius:22px;background:var(--paper);box-shadow:var(--shadow)}
+.goal .dial{width:116px;height:116px;text-align:center;line-height:1}
+.goal .dial b{display:block;font-family:var(--serif);font-size:38px;font-weight:600}
+.goal .dial small{margin-top:3px;font-size:13px}
+.goal h2{font-size:26px}
+.goal p{color:var(--sub);margin:8px 0 14px;font-size:15px;line-height:1.4}
+.sub{font-size:23px;margin:32px 2px 13px}
+.title{margin:-6px 2px 20px;overflow-wrap:anywhere}
+.fine{color:var(--sub);font-size:14px;margin:12px 2px 0;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0 2px}
+.cal{display:grid;grid-template-rows:repeat(7,auto);grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;max-width:520px}
+.cal i,.legend i{aspect-ratio:1;border-radius:4px;background:color-mix(in srgb,var(--track) 55%,transparent)}
+.cal .later{visibility:hidden}
+:is(.cal,.legend) .l1{background:color-mix(in srgb,var(--flame) 32%,var(--track))}
+:is(.cal,.legend) .l2{background:color-mix(in srgb,var(--flame) 64%,var(--track))}
+:is(.cal,.legend) .l3{background:var(--flame)}
+.legend{display:flex;align-items:center;gap:6px;margin-top:10px}
+.legend i{width:12px;border-radius:3px;margin-left:10px}
+.legend i:first-child{margin-left:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0}
+.stats div{padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.stats dt{color:var(--sub);font-size:14px;font-weight:600}
+.stats dd{margin:4px 0 0;font-family:var(--serif);font-size:34px;font-weight:600;line-height:1.05}
+.bars{display:grid;gap:10px}
+.bars div{display:grid;grid-template-columns:minmax(84px,150px) 1fr auto;align-items:center;gap:12px;font-size:15px;font-weight:600}
+.bars span{overflow-wrap:anywhere}
+.bars progress{appearance:none;width:100%;height:8px;border:none;border-radius:8px;background:var(--track);overflow:hidden}
+.bars progress::-webkit-progress-bar{background:var(--track)}
+.bars progress::-webkit-progress-value{background:var(--bright,var(--brand));border-radius:8px}
+.bars progress::-moz-progress-bar{background:var(--bright,var(--brand))}
+.miles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.miles>div{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px dashed var(--line);border-radius:14px;color:var(--sub)}
+.miles .won{border-style:solid;background:var(--paper);color:var(--ink)}
+.miles .won svg{color:var(--flame);fill:color-mix(in srgb,var(--flame) 14%,transparent)}
+.miles strong{display:block;font-weight:650;line-height:1.25;font-size:15px}
+/* Tiles: what waits today, stashes and subjects. */
+.today{margin-top:34px}
+.goal+.today{margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.tile{display:flex;align-items:center;gap:14px;padding:15px 18px;border:1px solid var(--line);border-radius:16px;background:var(--paper);min-height:70px;transition:border-color .15s}
+.tile:hover{border-color:var(--ink)}
+.tile svg{color:var(--brand)}
+.tile strong{display:block;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.tile small{margin-top:2px;line-height:1.3}
+/* Saved cards, notes and stashes. */
+.own{--accent:var(--brand);--bright:var(--brand)}
+.actions.bar{margin:0 0 16px}
+.idea .entry-copy{padding:20px 24px}
+.idea h2{font-size:25px;margin:12px 0 6px}
+.clamp{color:var(--copy);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45;overflow-wrap:anywhere}
+.note{display:flex;gap:8px;align-items:flex-start;margin-top:10px;color:var(--sub);font-size:15px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.note svg{margin-top:3px;color:var(--accent,var(--brand))}
+.cover{position:absolute;inset:0;width:100%;border-radius:inherit}
+.pills,.entry-copy>.pills{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:11px}
+.pill{padding:5px 12px;border:1px solid var(--line);border-radius:30px;font-size:13.5px;font-weight:600;color:var(--sub)}
+button.pill{min-height:40px;padding:7px 15px;background:var(--panel)}
+button.pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:transparent}
+.pill.add{border-style:dashed}
+.adder{display:flex;gap:6px;align-items:center;flex:1 1 230px}
+.field{display:block;font-size:14px;font-weight:650;color:var(--sub);margin-top:16px}
+.field :is(input,textarea),.search input,.adder input{display:block;width:100%;margin-top:6px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-weight:500;font-size:16px;color:var(--ink)}
+.field textarea{height:96px;resize:vertical}
+.adder input{margin:0;min-width:0}
+.quote{border-left:3px solid var(--bright,var(--brand));padding:2px 0 2px 14px;margin:6px 0 4px;max-height:38vh;overflow-y:auto}
+.quote h3{font-family:var(--serif);font-size:22px;font-weight:580;line-height:1.15;margin:4px 0 6px;letter-spacing:-.02em}
+.quote p{margin:0;color:var(--copy);font-size:15.5px;line-height:1.45}
+.danger{color:#b3402e;border-color:currentColor}
+[data-mode=dark] .danger{color:#f0907f}
+.empty a{margin:5px}
+/* The reader's side buttons save the card and read the deck aloud. */
+.controls .side{width:42px;height:42px;color:var(--sub);flex:none}
+.controls .side svg{width:20px;height:20px}
+.controls span.side{visibility:hidden}
+.controls .side[aria-pressed=true]{color:var(--flame);border-color:currentColor}
+[data-do=keep][aria-pressed=true] svg{fill:currentColor}
+/* Review and the daily quiz reuse the reader's card. */
+.card.still{cursor:default}
+:is(.flash,.still) .eyebrow{max-width:none;margin-bottom:14px}
+.from{margin-bottom:10px;overflow-wrap:anywhere}
+:is(input,textarea):focus-visible{outline-width:2px;outline-offset:1px}
+.prompt{font-style:italic;opacity:.75}
+.below>.controls:only-child{grid-column:2}
+.controls.wide{gap:12px;flex-wrap:wrap}
+.controls.wide button{min-width:148px}
+.search{position:relative;display:block;margin-bottom:20px}
+.search svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--sub);pointer-events:none}
+.search input{margin:0;padding:13px 16px 13px 46px;border-radius:30px;background:var(--panel)}
+#results .subjects{margin:0}
+#results .sub:first-child{margin-top:6px}
+.hits{display:grid;gap:10px}
+.hit{display:block;padding:14px 18px;border:1px solid var(--line);border-left:3px solid var(--bright);border-radius:14px;background:var(--paper)}
+.hit strong{display:block;font-family:var(--serif);font-size:20px;font-weight:580;line-height:1.2;margin:3px 0 4px;overflow-wrap:anywhere}
+.hit span{color:var(--copy);font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+mark{background:color-mix(in srgb,var(--flame) 26%,transparent);color:inherit;border-radius:3px}
+@media(max-width:760px){
+  .goal{gap:16px;padding:18px}
+  .goal .dial{width:92px;height:92px}
+  .goal .dial b{font-size:30px}
+  .goal h2{font-size:22px}
+  .goal p{font-size:14px;margin:6px 0 10px}
+  .sub{font-size:21px;margin-top:26px}
+  .today{margin-top:26px}
+  .today .grid{grid-template-columns:1fr 1fr;gap:10px}
+  .tile{padding:12px;gap:10px;border-radius:14px}
+  .today .tile small{font-size:12px}
+  .idea .entry-copy{padding:16px}
+  .idea h2{font-size:22px;margin:10px 0 5px}
+  .idea .clamp{font-size:15px}
+  .entry .note{font-size:13.5px}
+  .stats{grid-template-columns:1fr 1fr;gap:10px}
+  .stats dd{font-size:30px}
+  .controls.wide button{flex:1;min-width:0}
+  .grid,.miles{grid-template-columns:1fr 1fr;gap:10px}
+  .miles>div{padding:11px 12px;gap:9px}
+  .miles strong{font-size:14px}
+}
+@media(max-width:760px){.actions a{flex:auto}}
+@media(max-width:350px){
+  .controls{gap:13px}
+  .brand{font-size:26px}
+  #tools i{display:none}
+  .tool{width:34px}
 }
