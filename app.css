@@ -185,12 +185,6 @@ hr{border:none;border-top:1px solid var(--line);margin:25px 0}
   .copy p{font-size:clamp(17px,4.55vw,20px);margin-top:12px;line-height:1.43;max-width:none}
   .sheet .art,.card:not(.hook) .art{position:relative;transform:none;width:auto;height:clamp(155px,calc(100svh - 625px),265px);inset:auto;margin:18px auto 16px}
   .sheet:has(.full){display:flex;flex-direction:column;align-items:stretch}
-  /* An opening print fills the width like a full-bleed cover. The square tile is cropped to its middle band. */
-  .card.hook .sheet:has(.art:not(.full)){display:flex;flex-direction:column;align-items:stretch}
-  .card.hook .sheet .art:not(.full){flex:1;align-self:stretch;min-height:150px;width:auto;max-width:none;max-height:none;height:auto;aspect-ratio:auto;margin:5px 0 0;overflow:hidden;background-size:0 0;clip-path:none;
-    mask-image:linear-gradient(to top,#000 64%,transparent 100%)}
-  .card.hook .sheet .art:not(.full)::before{content:"";position:absolute;left:0;right:0;top:50%;aspect-ratio:1;transform:translateY(-50%);
-    background-image:inherit;background-position:inherit;background-repeat:no-repeat;background-size:var(--tile);background-color:inherit;background-blend-mode:inherit}
   .card .sheet .full{margin:5px 0 0;min-height:165px;height:auto;flex:1;background-position:right 51%;background-size:cover;
     mask-image:linear-gradient(to top,#000 64%,transparent 100%)}
   .below{margin:17px 0 0;display:flex;flex-direction:column;gap:6px}
@@ -260,6 +254,8 @@ body:has(.pairing) main{margin-bottom:20px}
 @media(max-width:760px){
   .sheet:not(:has(.full)){display:flex;flex-direction:column;align-items:stretch}
   .sheet .art:not(.full){flex:1;align-self:center;max-width:85%;max-height:230px;height:auto;min-height:110px;margin:12px auto;width:auto}
+  /* An opening print is shown whole, never cropped, as large as the space under the text allows. */
+  .card.hook .sheet .art:not(.full){max-width:none;max-height:min(330px,80vw);margin:8px auto 14px}
 }
 @media(max-width:760px) and (max-height:700px){
   .top{height:54px}
@@ -273,7 +269,6 @@ body:has(.pairing) main{margin-bottom:20px}
   .copy h2.long,.card:not(.hook) h2{font-size:27px}
   .copy p{font-size:16px;line-height:1.35;margin-top:8px}
   .sheet .art:not(.full){min-height:88px;margin:6px auto}
-  .card.hook .sheet .art:not(.full){min-height:110px;margin:5px 0 0}
   .card .sheet .full{min-height:110px}
   .below{margin-top:8px}
   .controls .circle{width:44px;height:44px}
@@ -441,6 +436,9 @@ button.pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-colo
 .controls .side svg{width:20px;height:20px}
 .controls span.side{visibility:hidden}
 .controls .side[aria-pressed=true]{color:var(--flame);border-color:currentColor}
+[data-do=listen][aria-pressed=true] svg{fill:currentColor}
+.pickers{justify-content:flex-end;flex-wrap:wrap}
+.pickers select{max-width:190px;text-overflow:ellipsis}
 [data-do=keep][aria-pressed=true] svg{fill:currentColor}
 /* Review and the daily quiz reuse the reader's card. */
 .card.still{cursor:default}

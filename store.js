@@ -170,6 +170,9 @@ export const rates = [['Slow',.85],['Normal',1],['Fast',1.2]]
 export const rate = ()=>{ const value=read('rate',1); return rates.some(r=>r[1]===value)?value:1 }
 export const setRate = value=>write('rate',value)
 export const setTerms = on=>localStorage.setItem('kindling.terms',on?'on':'off')
+// The chosen voice belongs to this phone, so it stays out of the backup.
+export const voice = ()=>localStorage.getItem('kindling.voice') ?? ''
+export const setVoice = value=>localStorage.setItem('kindling.voice',String(value).slice(0,300))
 
 // Milestones are counted from what is already on the phone.
 const ladder = [

@@ -109,7 +109,9 @@ function art(figure) {
 const typeLabel = (d,label=d.rid?d.topic:d.type)=>`<span class="type">${icon(kind(d)[1],17)}${escape(label)}</span>`
 let phoneId, all=[], index=[], papers=[], shown=[], deck, pos=0, favourites, finished, filter='', loaded=false, loading
 let toastTimer, toastUntil=0, timer, routeSerial=0, latestRead='', originView='archive', originHash='archive'
-let query='', corpus, drill, pending, listening=false, dirty=false
+let query='', corpus, drill, pending, dirty=false
+// Listening is off, on, paused by the reader, or held while test questions are on screen.
+let listening='off', spot=0, spotKey=''
 const memo=new Map()
 const parts = ()=>location.hash.slice(1).split('/').map(part=>{ try { return decodeURIComponent(part) } catch { return part } })
 const plural = (n,word,many=word+'s')=>n+' '+(n===1?word:many)
@@ -179,7 +181,7 @@ function header() {
   $('meta[name=theme-color]').content=dark()?'#161c24':'#faf9f5'
 }
 function dialog(title,body) {
-  hush()
+  if (listening==='on') listen('paused')
   if (modal.querySelector('#message')) document.body.append($('#message'))
   modal.innerHTML=`<div class="dialog-top"><h2 id="modal-heading">${title}</h2>${button('close','close','Close','tool')}</div>`+body
   if (!modal.open) modal.showModal()
@@ -195,14 +197,22 @@ function setupBody(push) {
 async function settings() {
   const push=await device.subscription()
   const choose=(name,label,options,value)=>`<label class="filter"><select data-set="${name}" aria-label="${label}">${options.map(([text,v])=>
-    `<option value="${v}" ${v===value?'selected':''}>${text}</option>`).join('')}</select>${icon('down',16)}</label>`
+    `<option value="${escape(v)}" ${v===value?'selected':''}>${escape(text)}</option>`).join('')}</select>${icon('down',16)}</label>`
+  // Voices can share a name, so repeats are numbered. One marked online may send what it reads to its service.
+  const names=new Map(), heard=voice.voices().map(v=>{
+    const n=(names.get(v.name) ?? 0)+1
+    names.set(v.name,n)
+    return [v.name+(n>1?' '+n:'')+(v.localService?'':' (online)'),v.voiceURI]
+  })
   dialog('This phone',setupBody(push)+`<hr><div class="row"><div><strong>Streaks</strong><small>Show reading streaks in the header and on the lists</small></div>
     ${button('streaks','fire',streaks()?'Hide':'Show','secondary',true)}</div>
   <div class="row"><div><strong>Daily goal</strong><small>Cards read, reviewed or answered in a day</small></div>
     ${choose('goal','Daily goal',store.goals.map(g=>[g?g+' a day':'No goal',g]),store.goal())}</div>
   <div class="row"><div><strong>Key terms in review</strong><small>Finishing an in-depth deck adds its key terms to your review</small></div>
     ${button('term-review','cards',store.termsOn()?'Turn off':'Turn on','secondary',true)}</div>
-  ${voice.supported?`<div class="row"><div><strong>Listening speed</strong><small>Decks are read by this phone’s own voice</small></div>
+  ${voice.supported?`<div class="row"><div><strong>Listening</strong><small>Decks are read by a voice installed on this phone</small></div>
+    ${button('voice-test','speaker','Test','secondary',true)}</div>
+    <div class="row pickers">${heard.length?choose('voice','Voice',[['Automatic voice',''],...heard],heard.some(v=>v[1]===store.voice())?store.voice():''):''}
     ${choose('rate','Listening speed',store.rates,store.rate())}</div>`:''}
   <hr><div class="row"><strong>Offline library</strong>${button('refresh','refresh','Check for decks','secondary',true)}</div>
   <small>Once opened, decks are available offline. Clearing browser data also removes the reading key, saved cards, notes and progress.</small>
@@ -348,11 +358,16 @@ function drawCard(direction='') {
     celebrate()
   }
   header()
-  if (listening && card.role==='quiz') {
-    listening=false
-    voice.stop()
-    toast('Listening stops at the test questions.')
+  // A pause resumes at its sentence. A new card starts at its heading.
+  if (spotKey!==id+'#'+pos) {
+    spotKey=id+'#'+pos
+    spot=0
   }
+  if (listening==='on' && card.role==='quiz') {
+    listening='held'
+    voice.stop()
+    toast('Listening waits while you answer the test questions.')
+  } else if (listening==='held' && card.role!=='quiz') listening='on'
   const kept=card.ref && !!store.saved()[cardId(d,card)]
   const paper=!!d.rid, show=paper?rich:escape
   const quiz=card.role==='quiz', picked=quiz?scores()[deckId(d)]?.[card.n]:undefined
@@ -397,28 +412,38 @@ function drawCard(direction='') {
   typeset()
   narrate()
 }
-const listenButton = ()=>button('listen',listening?'stop':'speaker',listening?'Stop listening':'Listen to this deck','circle side',false,`aria-pressed="${listening}"`)
-// Reads the card aloud, then turns to the next one until the test questions or the end.
-function narrate() {
-  if (!listening) return
-  const card=deck.cards[pos]
-  voice.say(voice.plain([card.section==='Definition' && 'Definition',card.heading,card.text].filter(Boolean).join('. ')),store.rate(),failed=>{
-    if (!listening) return
-    if (failed || pos>=deck.cards.length-1) {
-      hush()
-      if (failed) toast('This phone can’t read aloud right now.')
-      return
-    }
-    pos++
-    drawCard('forward')
-  })
+function listenButton() {
+  const [glyph,label]={off:['speaker','Listen to this deck'],on:['pause','Pause listening']}[listening] ?? ['play','Resume listening']
+  return button('listen',glyph,label,'circle side',false,`aria-pressed="${listening!=='off'}"`)
 }
-function hush() {
-  if (!listening) return
-  listening=false
-  voice.stop()
+function listen(state) {
+  listening=state
+  if (state!=='on') voice.stop()
   const control=$('[data-do=listen]')
   if (control) control.outerHTML=listenButton()
+}
+// Reads the card aloud a sentence at a time, then turns to the next one until the test questions or the end.
+function narrate() {
+  if (listening!=='on') return
+  const card=deck.cards[pos], parts=voice.lines([card.section==='Definition' && 'Definition.',card.heading,card.text])
+  if (spot>=parts.length) {
+    if (pos>=deck.cards.length-1) return listen('off')
+    return voice.wait(450,()=>{
+      if (listening!=='on') return
+      pos++
+      drawCard('forward')
+    })
+  }
+  voice.say(parts[spot],{rate:store.rate(),voice:store.voice()},failed=>{
+    if (listening!=='on') return
+    if (failed) {
+      listen('off')
+      toast('This phone can’t read aloud right now.')
+      return
+    }
+    spot++
+    narrate()
+  })
 }
 // What waits today, and the decks left unfinished.
 function todayBlock(skip) {
@@ -1039,11 +1064,13 @@ document.addEventListener('click',async e=>{
         toast('Stash deleted. Its cards stay saved.')
         break
       case 'listen':
-        if (listening) { hush(); break }
+        if (listening==='on') { listen('paused'); break }
         if (deck.cards[pos].role==='quiz') { toast('Listening starts again after the test questions.'); break }
-        listening=true
-        target.outerHTML=listenButton()
+        listen('on')
         narrate()
+        break
+      case 'voice-test':
+        voice.say('This is how a deck sounds at this speed.',{rate:store.rate(),voice:store.voice()},failed=>failed && toast('This phone can’t read aloud right now.'))
         break
       case 'reveal': drill.open=true; await reviewPage(routeSerial); break
       case 'grade': {
@@ -1128,6 +1155,7 @@ document.addEventListener('change',async e=>{
     if (view()==='you') await route()
   }
   if (setting==='rate') store.setRate(Number(e.target.value))
+  if (setting==='voice') store.setVoice(e.target.value)
 })
 modal.addEventListener('click',e=>{
   if (e.target!==modal) return
@@ -1149,7 +1177,7 @@ document.addEventListener('keydown',e=>{
   if (e.key==='ArrowRight') move(1)
   if (e.key==='ArrowLeft') move(-1)
 })
-window.addEventListener('hashchange',()=>{ hush();filter='';modal.close();route();scrollTo(0,0) })
+window.addEventListener('hashchange',()=>{ listen('off');filter='';modal.close();route();scrollTo(0,0) })
 async function init() {
   try {
     if ('serviceWorker' in navigator) {
@@ -1162,6 +1190,11 @@ async function init() {
     favourites=new Set(stored('favourites'))
     finished=new Set(stored('finished'))
     store.award(store.totals(finished.size))
+    // Phones list their voices a moment after the first request for them.
+    if (voice.supported) {
+      voice.voices()
+      speechSynthesis.addEventListener?.('voiceschanged',()=>{ if (modal.open && $('[data-do=voice-test]') && !$('[data-set=voice]')) settings() })
+    }
     phoneId=await device.connect()
     header()
     await device.setupPush()
