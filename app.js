@@ -48,7 +48,7 @@ function node(name,attrs,cls) {
 }
 function drawFigures() {
   for (const holder of main.querySelectorAll('.fig:not(.done)')) {
-    const fig=deck?.cards[pos]?.figure
+    const fig=sketch
     holder.classList.add('done')
     if (!fig || !Array.isArray(fig.marks)) continue
     const num=v=>Number.isFinite(+v)?+v:0
@@ -112,6 +112,7 @@ let toastTimer, toastUntil=0, timer, routeSerial=0, latestRead='', originView='a
 let query='', corpus, drill, pending, dirty=false
 // Listening is off, on, paused by the reader, or held while test questions are on screen.
 let listening='off', spot=0, spotKey=''
+let courses=[], sketch=null
 const memo=new Map()
 const parts = ()=>location.hash.slice(1).split('/').map(part=>{ try { return decodeURIComponent(part) } catch { return part } })
 const plural = (n,word,many=word+'s')=>n+' '+(n===1?word:many)
@@ -121,7 +122,7 @@ const entryOf = id=>everyDeck().find(d=>deckId(d)===id)
 // A deck may name its subject. Until every deck does, the topic or category stands in.
 const subjectOf = d=>d.subject ?? (d.rid?d.topic:d.category)
 const link = d=>'#'+(d.rid?'paper/'+d.rid:'read/'+deckId(d))
-const places = {home:'Home',archive:'Archive',favourites:'Saved',saved:'Saved',research:'Research',science:'Discover',search:'Search',subjects:'Subjects',you:'Progress'}
+const places = {home:'Home',archive:'Archive',favourites:'Saved',saved:'Saved',research:'Research',science:'Discover',search:'Search',subjects:'Subjects',you:'Progress',courses:'Course'}
 const back = ()=>`<a class="return" href="#${escape(originHash)}">${icon('back')} ${places[originView] ?? 'Archive'}</a>`
 function origin(name=view()) {
   originView=name
@@ -133,9 +134,16 @@ const ring = (done,goal,size)=>`<svg class="ring" width="${size}" height="${size
 const doneToday = ()=>store.units(store.days()[today()])
 // Cards due for review, leaving out any whose deck is no longer in the library.
 const dueNow = ()=>store.due().filter(id=>id.startsWith('own:') || entryOf(id.split('#')[0]))
+// A course lists its decks in order. Decks not yet published are counted, never named.
+function chapters(course) {
+  const decks=course.decks.map(entryOf).filter(Boolean)
+  return {decks,coming:course.decks.length-decks.length,read:decks.filter(d=>finished.has(deckId(d))).length}
+}
+const complete = course=>{ const {decks,coming,read}=chapters(course); return decks.length>0 && !coming && read===decks.length }
+const tally = ()=>store.totals(finished.size,courses.filter(complete).length)
 // A milestone waits for the message on screen to finish before it is announced.
 function celebrate() {
-  const fresh=store.award(store.totals(finished.size))
+  const fresh=store.award(tally())
   if (fresh.length) setTimeout(()=>toast('Milestone: '+fresh.at(-1)),Math.max(0,toastUntil-Date.now()))
 }
 function toast(text) {
@@ -169,7 +177,7 @@ function paperStreak(track) {
 function header() {
   const count=streak(), goal=store.goal(), done=doneToday()
   const now=['read','paper'].includes(view())?originView:view()
-  const current={favourites:'saved',subjects:'archive'}[now] ?? now
+  const current={favourites:'saved',subjects:'archive',courses:'archive'}[now] ?? now
   const kept=['saved','saved/stashes'].find(tab=>tab===localStorage.getItem('kindling.kept')) ?? 'favourites'
   $('nav').innerHTML=[['home','home','Home'],['archive','archive','Archive'],['research','paper','Research'],['science','lab','Discover'],[kept,'bookmark','Saved','saved']].map(
     ([page,glyph,label,key=page])=>`<a href="#${page}" ${current===key?'aria-current="page"':''}>${icon(glyph)}${label}</a>`).join('')
@@ -220,11 +228,13 @@ async function settings() {
   <div class="actions">${button('backup','download','Save a backup','secondary',true)}${button('restore','upload','Restore a backup','secondary',true)}</div>`)
 }
 async function locked() {
+  document.body.classList.remove('reading')
   const push=await device.subscription()
   main.innerHTML=`<section class="pairing"><div class="a3 art"></div><div><h1>Unlock Kindling</h1>
     ${setupBody(push)}<hr>${button('refresh','refresh','Check for access','secondary',true)}</div></section>`
 }
 function errorScreen(message) {
+  document.body.classList.remove('reading')
   main.innerHTML=`<section class="empty">${icon('lock',32)}<h1>Can’t open Kindling</h1><p>${message}</p>${button('retry','refresh','Try again','primary',true)}</section>`
 }
 function refreshDates() {
@@ -238,7 +248,7 @@ async function sync(force=false) {
   if (loading) return loading
   loading=(async()=>{
     try {
-      const was=JSON.stringify([all,papers]), old=index[0]?.date, seen=shown.map(t=>t.decks.length).join()
+      const was=JSON.stringify([all,papers,courses]), old=index[0]?.date, seen=shown.map(t=>t.decks.length).join()
       const result=await device.read('index')
       if (!Array.isArray(result)) throw Error('bad index')
       all=result
@@ -254,8 +264,14 @@ async function sync(force=false) {
         // Every track's streak has its own colour, so it is never mistaken for another.
         for (const section of ['research','science']) papers.filter(t=>t.section===section).forEach((t,i)=>{ t.hue=section[0]+i })
       } catch { /* Keep the last manifest read in this session. */ }
+      // Courses are optional too: named lists of decks, read in order.
+      try {
+        const file=await device.read('courses'), text=v=>typeof v==='string' && v
+        courses=(Array.isArray(file?.courses)?file.courses:[]).filter(c=>c && /^[A-Za-z0-9][\w-]{0,39}$/.test(c.key) && text(c.name) && Array.isArray(c.decks))
+          .map(c=>({key:c.key,name:c.name,about:text(c.about) || '',decks:[...new Set(c.decks.filter(text))],test:Array.isArray(c.test)?c.test:[]}))
+      } catch { /* A library without courses shows none. */ }
       refreshDates()
-      const change=was!==JSON.stringify([all,papers]) || old!==index[0]?.date || seen!==shown.map(t=>t.decks.length).join()
+      const change=was!==JSON.stringify([all,papers,courses]) || old!==index[0]?.date || seen!==shown.map(t=>t.decks.length).join()
       if (change) { memo.clear(); corpus=null }
       const keep=loaded && !force && !change
       loaded=true
@@ -304,7 +320,7 @@ function entry(d) {
     ${heart(deckId(d))}</article>`
 }
 const tabs = (list,current)=>`<div class="tabs">${list.map(([hash,label])=>`<a href="#${hash}" ${hash===current?'aria-current="true"':''}>${label}</a>`).join('')}</div>`
-const archiveTabs = current=>tabs([['archive','By date'],['subjects','By subject']],current)
+const archiveTabs = current=>tabs([['archive','By date'],['subjects','By subject'],...(courses.length?[['courses','Courses']]:[])],current)
 // The Saved tab reopens on the list used last.
 function keptTabs(current) {
   localStorage.setItem('kindling.kept',current)
@@ -370,13 +386,17 @@ function drawCard(direction='') {
   } else if (listening==='held' && card.role!=='quiz') listening='on'
   const kept=card.ref && !!store.saved()[cardId(d,card)]
   const paper=!!d.rid, show=paper?rich:escape
+  // A card may carry a plainer version of its text, with a figure of its own.
+  const plainer=store.simple() && card.simple
+  sketch=plainer && card.simple.figure?card.simple.figure:paper && card.figure?card.figure:null
   const quiz=card.role==='quiz', picked=quiz?scores()[deckId(d)]?.[card.n]:undefined
   const cue=quiz?'Question '+(card.n+1)+' of '+d.quiz.length:card.role==='source'?'Source':card.role==='takeaway'?(paper?'What next':'Try this'):paper?(card.section ?? d.trackName):d.category
   const isRead=view()==='read' || paper
   main.innerHTML=`<div class="page-head">
     ${isRead?back():
     `<h1>${d.date===today()?'Today’s deck':'Latest deck'}</h1>`}
-    <time datetime="${d.date}">${icon('calendar',17)}${format(d.date,true)}</time></div>
+    <time datetime="${d.date}">${icon('calendar',17)}${format(d.date,true).replace(/^(\S+) /,'<span class="wk">$1 </span>')}</time>
+    ${isRead?'':`<a class="tool grow" href="${link(d)}" title="Read full screen" aria-label="Read full screen">${icon('expand')}</a>`}</div>
     <section class="reader ${kind(d)[0]}">
       <article class="card ${card.role}${paper?' deep':''}" aria-label="Card ${pos+1} of ${length}">
         <div class="progress" aria-hidden="true">${d.cards.map((_,i)=>`<span class="${i<=pos?'filled':''}"></span>`).join('')}</div>
@@ -385,13 +405,14 @@ function drawCard(direction='') {
           <div class="copy">
             <div class="eyebrow">${typeLabel(d)}<i></i>${escape(cue)}</div>
             <h2 class="${card.heading.length>34?'long':''}">${paper?rich(card.heading):escape(card.heading)}</h2>
-            ${paper && card.figure?`<figure class="fig"><figcaption>${escape(card.figure.caption ?? '')}</figcaption></figure>`:''}
+            ${sketch?`<figure class="fig"><figcaption>${escape(sketch.caption ?? '')}</figcaption></figure>`:''}
             ${quiz?`<div class="options">${card.options.map((o,i)=>`<button data-do="answer" data-i="${i}" ${picked===undefined?'':'disabled'} class="${picked===undefined?'':i===card.answer?'right':i===picked?'wrong':''}">${show(o)}</button>`).join('')}</div>
             ${picked===undefined?'':`<p class="why"><b>${picked===card.answer?'Correct.':'Not quite.'}</b> ${show(card.why)}</p>`}`:
-            `<p>${paper?rich(card.text):escape(card.text)}</p>`}
+            `<p>${show(plainer?card.simple.text:card.text)}</p>
+            ${card.simple?button('simple','idea',plainer?'Show the full version':'Explain it simply','pill plain',true,`aria-pressed="${!!plainer}"`):''}`}
             ${paper && d.paper && card.role==='hook'?`<small class="cite"><b>${escape(d.paper)}</b>${escape(d.authors)}</small>`:''}
             ${card.role==='source' && card.url?.startsWith('https://')?`<a class="source-link" href="${escape(card.url)}" target="_blank" rel="noopener noreferrer">Read the original ${icon('external',18)}</a>`:''}
-          </div>${paper || quiz?'':art(card.figure ?? d.art)}
+          </div>${paper || quiz || (plainer && sketch)?'':art(card.figure ?? d.art)}
         </div>
       </article>
       <div class="below">
@@ -425,7 +446,8 @@ function listen(state) {
 // Reads the card aloud a sentence at a time, then turns to the next one until the test questions or the end.
 function narrate() {
   if (listening!=='on') return
-  const card=deck.cards[pos], parts=voice.lines([card.section==='Definition' && 'Definition.',card.heading,card.text])
+  const card=deck.cards[pos], shown=store.simple() && card.simple?card.simple:card
+  const parts=voice.lines([card.section==='Definition' && 'Definition.',card.heading,shown.aloud ?? shown.text])
   if (spot>=parts.length) {
     if (pos>=deck.cards.length-1) return listen('off')
     return voice.wait(450,()=>{
@@ -454,6 +476,8 @@ function todayBlock(skip) {
   return `<section class="today"><div class="grid">
     <a class="tile" href="#review">${icon('cards',22)}<div><strong>Review</strong><small>${waiting?plural(waiting,'card')+' due':'Nothing due today'}</small></div></a>
     <a class="tile" href="#quiz">${icon('quiz',22)}<div><strong>Daily quiz</strong><small>${asked && answers===asked?'Done for today':asked?answers+' of '+asked+' answered':'From decks you’ve finished'}</small></div></a>
+    ${courses.map(course=>[course,chapters(course)]).filter(([,c])=>c.read && c.read<c.decks.length).slice(0,1).map(([course,c])=>
+      `<a class="tile" href="#courses/${course.key}">${icon('stack',22)}<div><strong>${escape(course.name)}</strong><small>${c.read} of ${c.decks.length} decks read</small></div></a>`).join('')}
     </div>${open.length?`<h2 class="sub">Jump back in</h2><div class="shelf">${open.map(([d])=>entry(d)).join('')}</div>`:''}</section>`
 }
 // The paper's key terms, available from any card.
@@ -482,9 +506,13 @@ function move(step) {
   if (pos+step<0) return
   if (pos+step>=deck.cards.length) {
     const mine=scores()[deckId(deck)] || [], total=deck.quiz?.length, waiting=dueNow().length
+    const course=originView==='courses' && courses.find(c=>c.key===originHash.split('/')[1])
+    const onward=course && chapters(course).decks.find(d=>!finished.has(deckId(d)))
     dialog('Deck complete',`<p>You’ve finished <strong>${escape(deck.title)}</strong>. Your progress is saved on this phone.</p>
       ${total?`<p class="score">${mine.filter(v=>v!=null).length<total?'You skipped some questions. ':''}Questions right: <strong>${deck.quiz.filter((q,i)=>mine[i]===q.answer).length} of ${total}</strong></p>`:''}
-      <div class="actions">${deck.rid?button('papers',kind(deck)[1],deck.section==='science'?'More '+deck.trackName.toLowerCase():'More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}
+      <div class="actions">${onward?`<a class="primary" href="${link(onward)}">${icon('next')}Next: ${escape(onward.title)}</a>`
+        :course?`<a class="primary" href="#${escape(originHash)}">${icon('stack')}Back to the course</a>`
+        :deck.rid?button('papers',kind(deck)[1],deck.section==='science'?'More '+deck.trackName.toLowerCase():'More papers','primary',true):button('archive','archive','Browse archive','primary',true)}${button('again','repeat','Read again','secondary',true)}
       ${waiting?`<a class="secondary" href="#review">${icon('cards')}Review ${plural(waiting,'card')}</a>`:''}</div>`)
     return
   }
@@ -498,7 +526,9 @@ function loadDeck(entry,fresh=false) {
   if (!fresh && memo.has(name)) return memo.get(name)
   const job=(async()=>{
     const next=await device.read(name,!fresh)
-    let cards=next.cards.map((card,i)=>({...card,ref:String(i)}))
+    const said=v=>typeof v==='string' && v.trim()?v:undefined
+    let cards=next.cards.map((card,i)=>({...card,ref:String(i),aloud:said(card.aloud),
+      simple:said(card.simple?.text)?{text:card.simple.text,aloud:said(card.simple.aloud),figure:Array.isArray(card.simple.figure?.marks)?card.simple.figure:undefined}:undefined}))
     if (entry.rid) {
       Object.assign(next,{rid:entry.rid,trackName:entry.trackName,section:entry.section,tone:entry.tone})
       // Each key term is also read once as a card, right after the opening question.
@@ -521,7 +551,9 @@ function loadDeck(entry,fresh=false) {
 async function route() {
   if (!loaded) return
   const serial=++routeSerial
-  if (!['review','quiz'].includes(view())) drill=null
+  if (!['review','quiz'].includes(view()) && !(view()==='courses' && parts()[2]==='test')) drill=null
+  // A deck opened to be read takes the whole screen.
+  document.body.classList.toggle('reading',['read','paper'].includes(view()))
   header()
   if (['archive','favourites'].includes(view())) {
     origin()
@@ -531,9 +563,9 @@ async function route() {
     origin()
     return researchList(view())
   }
-  const pages={saved:keptPage,subjects:subjectsPage,search:searchPage,you:youPage,review:reviewPage,quiz:quizPage}
+  const pages={saved:keptPage,subjects:subjectsPage,search:searchPage,you:youPage,review:reviewPage,quiz:quizPage,courses:coursesPage}
   if (pages[view()]) {
-    if (!['review','quiz'].includes(view())) origin()
+    if (!['review','quiz'].includes(view()) && parts()[2]!=='test') origin()
     return pages[view()](serial)
   }
   if (view()==='home') origin('home')
@@ -861,6 +893,81 @@ function subjectsPage() {
     :`<div class="empty">${icon('tag',34)}<h2>No subjects yet</h2><p>Subjects appear here as decks arrive.</p></div>`}`
 }
 
+// Courses: decks in a set order, with a final test once every deck is read.
+const sound = q=>q && [q.q,q.why].every(v=>typeof v==='string' && v) && Array.isArray(q.options) && q.options.length>1 && q.options.every(v=>typeof v==='string' && v)
+  && Number.isInteger(q.answer) && q.answer>=0 && q.answer<q.options.length
+async function coursesPage(serial) {
+  const [,key,step]=parts(), course=courses.find(c=>c.key===key)
+  if (!course) {
+    main.innerHTML=`<div class="page-head"><h1>Archive</h1></div>${archiveTabs('courses')}
+      ${courses.length?`<div class="shelf">${courses.map(c=>{
+        const {decks,coming,read}=chapters(c), result=store.tests()[c.key]
+        return `<a class="tile course" href="#courses/${c.key}">${icon('stack',24)}<div><strong>${escape(c.name)}</strong>${c.about?`<small>${escape(c.about)}</small>`:''}
+          <progress max="${Math.max(1,decks.length)}" value="${read}" aria-label="Decks read"></progress>
+          <small>${read} of ${plural(decks.length,'deck')} read${coming?' · '+coming+' more to come':''}${result?' · Final test '+result.right+' of '+result.total:''}</small></div></a>` }).join('')}</div>`
+      :`<div class="empty">${icon('stack',34)}<h2>No courses yet</h2><p>A course gathers several decks in a reading order, with a test at the end.</p></div>`}`
+    return
+  }
+  if (step==='test') return courseTest(course,serial)
+  const {decks,coming,read}=chapters(course), result=store.tests()[course.key], next=decks.find(d=>!finished.has(deckId(d)))
+  main.innerHTML=`<div class="page-head"><a class="return" href="#courses">${icon('back')} Courses</a><span class="chip"><b>${read}</b> of ${decks.length} read</span></div>
+    <h1 class="title">${escape(course.name)}</h1>
+    ${course.about?`<p class="about">${escape(course.about)}</p>`:''}
+    ${next?`<div class="actions bar"><a class="primary" href="${link(next)}">${icon('next')}${read?'Continue':'Start'}: ${escape(next.title)}</a></div>`:''}
+    <ol class="chapters">${decks.map((d,i)=>`<li><span class="step ${finished.has(deckId(d))?'done':''}">${finished.has(deckId(d))?icon('check',15):i+1}</span>${entry(d)}</li>`).join('')}</ol>
+    ${coming?`<p class="fine">${plural(coming,'more deck')} will join this course.</p>`:''}
+    <h2 class="sub">Final test</h2>
+    ${complete(course)?`<div class="actions bar"><a class="${result?'secondary':'primary'}" href="#courses/${course.key}/test">${icon('quiz')}${result?'Take the test again':'Take the final test'}</a></div>
+      ${result?`<p class="fine">Your best result: ${result.right} of ${result.total}, on ${format(result.d)}.</p>`:''}`
+      :`<p class="fine">${coming && read===decks.length?'The test opens when every deck of the course has arrived.':'Read every deck of the course to open its test.'}</p>`}`
+}
+async function courseTest(course,serial) {
+  const home=`<a class="return" href="#courses/${course.key}">${icon('back')} Course</a>`
+  if (!complete(course)) return location.replace('#courses/'+course.key)
+  if (drill?.kind!=='course' || drill.key!==course.key) {
+    main.innerHTML='<p class="loading">Preparing the test…</p>'
+    let items=course.test.filter(sound).map(q=>({q}))
+    if (!items.length) {
+      // A course without questions of its own is tested on ten drawn from its decks.
+      const found=await Promise.all(chapters(course).decks.map(async entry=>{
+        try { return (await loadDeck(entry)).quiz.map(q=>({q,entry})) } catch { return [] }
+      }))
+      items=found.flat().map(item=>[Math.random(),item]).sort((a,b)=>a[0]-b[0]).slice(0,10).map(pair=>pair[1])
+    }
+    if (serial!==routeSerial) return
+    drill={kind:'course',key:course.key,items,at:0,picks:[]}
+  }
+  if (!drill.items.length) {
+    main.innerHTML=`<div class="page-head">${home}</div><div class="empty">${icon('quiz',34)}<h2>No test yet</h2><p>This course and its decks carry no test questions.</p></div>`
+    return
+  }
+  if (drill.at>=drill.items.length) {
+    const total=drill.items.length, right=drill.items.filter((item,i)=>drill.picks[i]===item.q.answer).length
+    if (!drill.kept) {
+      drill.kept=true
+      store.setTest(course.key,right,total)
+      celebrate()
+    }
+    main.innerHTML=`<div class="page-head">${home}</div><div class="empty">${icon('medal',34)}<h2>${right} of ${total} right</h2>
+      <p>${right===total?'Every answer right.':'The explanation under each answer shows what to read again.'} Your best result is kept on the course page.</p>
+      <a class="primary" href="#courses/${course.key}">${icon('stack')}Back to the course</a></div>`
+    return
+  }
+  const {q,entry:from}=drill.items[drill.at], picked=drill.picks[drill.at]
+  const show=(from?from.rid:course.decks.some(id=>entryOf(id)?.rid))?rich:escape
+  main.innerHTML=`<div class="page-head">${home}<span class="chip">${icon('quiz',17)}<b>${drill.at+1}</b> of ${drill.items.length}</span></div>
+    <section class="reader ${from?kind(from)[0]:'own'}">
+      <article class="card deep quiz still"><div class="sheet"><div class="copy" aria-live="polite">
+        <div class="eyebrow">${from?typeLabel(from):`<span class="type">${icon('stack',17)}Course</span>`}<i></i>Final test</div>
+        <small class="from">${escape(from?from.title:course.name)}</small>
+        <h2>${show(q.q)}</h2>
+        <div class="options">${q.options.map((o,k)=>`<button data-do="course-answer" data-i="${k}" ${picked==null?'':'disabled'} class="${picked==null?'':k===q.answer?'right':k===picked?'wrong':''}">${show(o)}</button>`).join('')}</div>
+        ${picked==null?'':`<p class="why"><b>${picked===q.answer?'Correct.':'Not quite.'}</b> ${show(q.why)}</p>`}
+      </div></div></article>
+      <div class="below"><div class="controls wide">${picked==null?'':button('course-next','next',drill.at+1<drill.items.length?'Next question':'See the score','primary',true)}</div></div>
+    </section>`
+  typeset()
+}
 // Progress: today's goal, streaks, a calendar of reading days, totals and milestones.
 function calendar(log,goal) {
   const now=today(), start=store.shift(now,-98-(new Date(now+'T12:00Z').getUTCDay()+6)%7)
@@ -876,7 +983,7 @@ function calendar(log,goal) {
 async function youPage(serial) {
   await backfill()
   if (serial!==routeSerial) return
-  const goal=store.goal(), done=doneToday(), count=store.totals(finished.size), asked=count.right+count.wrong, groups=new Map()
+  const goal=store.goal(), done=doneToday(), count=tally(), asked=count.right+count.wrong, groups=new Map()
   store.award(count)
   for (const d of everyDeck()) {
     const label=d.rid?d.trackName:d.type
@@ -987,7 +1094,7 @@ document.addEventListener('click',async e=>{
         pending=null
         favourites=new Set(stored('favourites'))
         finished=new Set(stored('finished'))
-        store.award(store.totals(finished.size))
+        store.award(tally())
         // The deck on screen reopens at its restored place.
         latestRead=''
         modal.close()
@@ -1006,6 +1113,16 @@ document.addEventListener('click',async e=>{
         break
       }
       case 'card': await cardDialog(target.dataset.id); break
+      case 'simple': store.setSimple(!store.simple()); spot=0; drawCard(); break
+      case 'course-answer': {
+        if (drill.picks[drill.at]!=null) break
+        drill.picks[drill.at]=Number(target.dataset.i)
+        store.bump('q')
+        header()
+        await coursesPage(routeSerial)
+        break
+      }
+      case 'course-next': drill.at++; await coursesPage(routeSerial); scrollTo(0,0); break
       case 'unkeep':
         if (!sure(target,'Remove for good?')) break
         store.drop(target.dataset.id)
@@ -1189,7 +1306,7 @@ async function init() {
     }
     favourites=new Set(stored('favourites'))
     finished=new Set(stored('finished'))
-    store.award(store.totals(finished.size))
+    store.award(tally())
     // Phones list their voices a moment after the first request for them.
     if (voice.supported) {
       voice.voices()

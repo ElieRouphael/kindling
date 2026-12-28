@@ -32,6 +32,7 @@ const paths = {
   pencil:'<path d="m4 20 1-4.5L16.3 4.2a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19Zm10-13.5 3.5 3.5"/>',
   speaker:'<path d="M4 9.5v5h3.5L13 19V5L7.5 9.5Zm12.5-1a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   pause:'<rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/>',
+  expand:'<path d="M4 9V4h5m11 5V4h-5M4 15v5h5m11-5v5h-5"/>',
   play:'<path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l10.6-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5Z"/>',
   trash:'<path d="M4 7h16M9.5 7V4h5v3m4 0-.8 12.5a1.5 1.5 0 0 1-1.5 1.5H7.8a1.5 1.5 0 0 1-1.5-1.5L5.5 7m4.5 4v6m4-6v6"/>',
   download:'<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',

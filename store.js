@@ -170,6 +170,17 @@ export const rates = [['Slow',.85],['Normal',1],['Fast',1.2]]
 export const rate = ()=>{ const value=read('rate',1); return rates.some(r=>r[1]===value)?value:1 }
 export const setRate = value=>write('rate',value)
 export const setTerms = on=>localStorage.setItem('kindling.terms',on?'on':'off')
+// Whether cards show their plainer version when they carry one.
+export const simple = ()=>flag('simple','off')
+export const setSimple = on=>localStorage.setItem('kindling.simple',on?'on':'off')
+// The best result of each course's final test.
+export const tests = ()=>read('tests',{})
+export function setTest(key,right,total) {
+  const all=tests(), best=all[key]
+  if (best && best.right/best.total>=right/total) return
+  all[key]={right,total,d:today()}
+  write('tests',all)
+}
 // The chosen voice belongs to this phone, so it stays out of the backup.
 export const voice = ()=>localStorage.getItem('kindling.voice') ?? ''
 export const setVoice = value=>localStorage.setItem('kindling.voice',String(value).slice(0,300))
@@ -177,6 +188,7 @@ export const setVoice = value=>localStorage.setItem('kindling.voice',String(valu
 // Milestones are counted from what is already on the phone.
 const ladder = [
   ['decks',[1,10,25,50,100,250],n=>n===1?'First deck finished':n+' decks finished'],
+  ['courses',[1,5],n=>n===1?'First course finished':n+' courses finished'],
   ['streak',[3,7,30,100],n=>n+' days in a row on goal'],
   ['saved',[1,25,100],n=>n===1?'First card saved':n+' cards saved'],
   ['stashes',[1],()=>'First stash'],
@@ -185,10 +197,10 @@ const ladder = [
   ['right',[10,100,500],n=>n+' questions right'],
   ['perfect',[1],()=>'A perfect daily quiz']
 ]
-export function totals(finished) {
+export function totals(finished,courses=0) {
   const log=Object.values(days()), kept=Object.entries(saved()), answers=Object.values(qlog())
   const sum=field=>log.reduce((n,day)=>n+(day[field]||0),0)
-  return {decks:finished,streak:goalStreak(),saved:kept.length,stashes:stashes().length,own:kept.filter(([id])=>id.startsWith('own:')).length,
+  return {decks:finished,courses,streak:goalStreak(),saved:kept.length,stashes:stashes().length,own:kept.filter(([id])=>id.startsWith('own:')).length,
     reviews:sum('r'),cards:sum('c'),right:answers.reduce((n,a)=>n+a.r,0),wrong:answers.reduce((n,a)=>n+a.w,0),perfect:read('perfect',0)}
 }
 export const perfect = ()=>write('perfect',read('perfect',0)+1)
@@ -215,12 +227,12 @@ const record = v=>v && typeof v==='object' && !Array.isArray(v)
 const pick = (source,test,key=name)=>Object.fromEntries(Object.entries(record(source)?source:{}).filter(([k,v])=>key.test(k) && test(v)).slice(0,20000))
 export function backup() {
   const data={}
-  for (const key of [...sets,'quiz','saved','stashes','review','qlog','progress','days','goal','miles','perfect','rate']) {
+  for (const key of [...sets,'quiz','saved','stashes','review','qlog','progress','days','goal','miles','perfect','rate','tests']) {
     const value=read(key,null)
     if (value!==null) data[key]=value
   }
   for (const day of Object.values(data.days ?? {})) delete day.v
-  for (const key of ['streaks','terms']) if (localStorage.getItem('kindling.'+key)) data[key]=localStorage.getItem('kindling.'+key)
+  for (const key of ['streaks','terms','simple']) if (localStorage.getItem('kindling.'+key)) data[key]=localStorage.getItem('kindling.'+key)
   return {app:'kindling',v:1,exported:new Date().toISOString(),data}
 }
 // Reads a backup file as untrusted text and keeps only the fields this app writes.
@@ -244,10 +256,12 @@ export function inspect(raw) {
   out.progress=Object.fromEntries(Object.entries(pick(d.progress,v=>record(v) && whole(v.i,500) && whole(v.n,500) && whole(v.t,1e14))).map(([id,v])=>[id,{i:v.i,n:v.n,t:v.t}]))
   out.days=Object.fromEntries(Object.entries(pick(d.days,record,date)).map(([day,v])=>[day,Object.fromEntries(['c','r','q','d'].filter(k=>whole(v[k],1e5)).map(k=>[k,v[k]]))]))
   out.miles=pick(d.miles,v=>text(v,10) && date.test(v))
+  out.tests=Object.fromEntries(Object.entries(pick(d.tests,v=>record(v) && whole(v.right,500) && whole(v.total,500) && v.total>0 && v.right<=v.total && text(v.d,10) && date.test(v.d)))
+    .map(([key,v])=>[key,{right:v.right,total:v.total,d:v.d}]))
   if (goals.includes(d.goal)) out.goal=d.goal
   if (whole(d.perfect,1e6)) out.perfect=d.perfect
   if (rates.some(r=>r[1]===d.rate)) out.rate=d.rate
-  for (const key of ['streaks','terms']) if (d[key]==='on' || d[key]==='off') out[key]=d[key]
+  for (const key of ['streaks','terms','simple']) if (d[key]==='on' || d[key]==='off') out[key]=d[key]
   return {exported:text(file.exported,30)?file.exported:'',data:out}
 }
 // Adds a backup to what is already here, so nothing on this phone is lost.
@@ -276,8 +290,11 @@ export function restore(d) {
   }
   write('days',log)
   write('miles',{...d.miles,...read('miles',{})})
+  const results=tests()
+  for (const [key,v] of Object.entries(d.tests)) if (!results[key] || v.right/v.total>results[key].right/results[key].total) results[key]=v
+  write('tests',results)
   write('perfect',Math.max(read('perfect',0),d.perfect||0))
   if (localStorage.getItem('kindling.goal')===null && 'goal' in d) write('goal',d.goal)
   if (localStorage.getItem('kindling.rate')===null && 'rate' in d) write('rate',d.rate)
-  for (const key of ['streaks','terms']) if (!localStorage.getItem('kindling.'+key) && d[key]) localStorage.setItem('kindling.'+key,d[key])
+  for (const key of ['streaks','terms','simple']) if (!localStorage.getItem('kindling.'+key) && d[key]) localStorage.setItem('kindling.'+key,d[key])
 }
